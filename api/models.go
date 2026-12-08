@@ -100,6 +100,23 @@ type WordlistStats struct {
 	TotalUniquePasswords int      `json:"total_unique_passwords"`
 	TotalUniqueUsers     int      `json:"total_unique_users"`
 	TopPasswords         []string `json:"top_passwords"`
+	// Ranked lists with counts, for charts. Pairs are username/password
+	// combinations; "worked" counts how often that pair opened a session.
+	PasswordCounts []NamedCount  `json:"password_counts"`
+	UsernameCounts []NamedCount  `json:"username_counts"`
+	TopPairs       []CredPairHit `json:"top_pairs"`
+}
+
+type NamedCount struct {
+	Value string `json:"value"`
+	Count int    `json:"count"`
+}
+
+type CredPairHit struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+	Count    int    `json:"count"`
+	Worked   int    `json:"worked"`
 }
 
 type ActorCluster struct {

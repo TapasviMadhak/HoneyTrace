@@ -2085,7 +2085,50 @@ func (s *Store) GetWordlistSummary() (WordlistStats, error) {
 		}
 	}
 
+	stats.PasswordCounts = s.namedCounts(`
+		SELECT password, COUNT(*) FROM events
+		WHERE password IS NOT NULL AND password != ''
+		GROUP BY password ORDER BY COUNT(*) DESC LIMIT 25;`)
+	stats.UsernameCounts = s.namedCounts(`
+		SELECT username, COUNT(*) FROM events
+		WHERE username IS NOT NULL AND username != ''
+		GROUP BY username ORDER BY COUNT(*) DESC LIMIT 25;`)
+
+	stats.TopPairs = make([]CredPairHit, 0)
+	pairRows, err := s.db.Query(`
+		SELECT username, password, COUNT(*),
+		       SUM(CASE WHEN event_type = 'cowrie.login.success' THEN 1 ELSE 0 END)
+		FROM events
+		WHERE username IS NOT NULL AND username != '' AND password IS NOT NULL
+		  AND event_type IN ('cowrie.login.success', 'cowrie.login.failed')
+		GROUP BY username, password ORDER BY COUNT(*) DESC LIMIT 25;`)
+	if err == nil {
+		defer pairRows.Close()
+		for pairRows.Next() {
+			var p CredPairHit
+			if err := pairRows.Scan(&p.Username, &p.Password, &p.Count, &p.Worked); err == nil {
+				stats.TopPairs = append(stats.TopPairs, p)
+			}
+		}
+	}
+
 	return stats, nil
+}
+
+func (s *Store) namedCounts(query string) []NamedCount {
+	out := make([]NamedCount, 0)
+	rows, err := s.db.Query(query)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var n NamedCount
+		if err := rows.Scan(&n.Value, &n.Count); err == nil {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // GetTopSourceActors retrieves top attacking source IPs sorted by count
