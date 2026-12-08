@@ -29,7 +29,8 @@ func Register(mux *http.ServeMux, store *Store, ai *AIService, abuse *AbuseClien
 	mux.HandleFunc("/api/v1/sessions", RateLimit(GeneralRateLimiter, RequireGeneralAuth(routes.sessions)))
 	mux.HandleFunc("/api/v1/search", RateLimit(GeneralRateLimiter, RequireGeneralAuth(routes.search)))
 	mux.HandleFunc("/api/v1/enrich", RateLimit(GeneralRateLimiter, RequireGeneralAuth(routes.enrich)))
-	mux.HandleFunc("/api/v1/triage", RateLimit(GeneralRateLimiter, RequireGeneralAuth(routes.triage)))
+	// Calls the LLM: operator key required.
+	mux.HandleFunc("/api/v1/triage", RateLimit(AIRateLimiter, RequireMasterAuth(routes.triage)))
 
 	// Admin / Management endpoints (Strict Master Auth)
 	mux.HandleFunc("/api/v1/settings", RateLimit(GeneralRateLimiter, RequireMasterAuth(routes.settings)))
@@ -63,10 +64,12 @@ func Register(mux *http.ServeMux, store *Store, ai *AIService, abuse *AbuseClien
 	mux.HandleFunc("/api/v1/telemetry/radar", RateLimit(GeneralRateLimiter, RequireGeneralAuth(routes.threatRadarTelemetry)))
 
 	// AI SOC Analyst & Threat Intelligence Console (Strict Master Auth + Strict AI Rate Limiting)
-	mux.HandleFunc("/api/v1/ai/summary", RateLimit(AIRateLimiter, RequireMasterAuth(routes.aiExecutiveSummary)))
+	// Cached briefing is public; generating a new one (Groq call) checks the master key inside the handler.
+	mux.HandleFunc("/api/v1/ai/summary", RateLimit(AIRateLimiter, RequireGeneralAuth(routes.aiExecutiveSummary)))
 	mux.HandleFunc("/api/v1/ai/triage", RateLimit(AIRateLimiter, RequireMasterAuth(routes.aiEventTriage)))
 	mux.HandleFunc("/api/v1/ai/chat", RateLimit(AIRateLimiter, RequireMasterAuth(routes.aiChat)))
-	mux.HandleFunc("/api/v1/ai/playbook", RateLimit(AIRateLimiter, RequireMasterAuth(routes.aiPlaybook)))
+	// Playbook is built from stats only (no LLM call), so it is safe to serve publicly.
+	mux.HandleFunc("/api/v1/ai/playbook", RateLimit(AIRateLimiter, RequireGeneralAuth(routes.aiPlaybook)))
 }
 
 func (r Routes) healthz(w http.ResponseWriter, _ *http.Request) {
@@ -179,7 +182,7 @@ func (r Routes) triage(w http.ResponseWriter, req *http.Request) {
 
 	if r.ai == nil {
 		writeJSON(w, http.StatusOK, map[string]any{
-			"event_id": eventID,
+			"event_id":  eventID,
 			"source_ip": ev.SourceIP,
 			"technique": ev.TechniqueID,
 			"summary":   ev.Summary,
@@ -200,9 +203,9 @@ func (r Routes) triage(w http.ResponseWriter, req *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"event_id":  eventID,
-		"source_ip": ev.SourceIP,
-		"summary":   summary,
+		"event_id":   eventID,
+		"source_ip":  ev.SourceIP,
+		"summary":    summary,
 		"triaged_at": time.Now().UTC(),
 	})
 }
@@ -525,6 +528,19 @@ func (r Routes) aiExecutiveSummary(w http.ResponseWriter, req *http.Request) {
 			})
 			return
 		}
+	}
+
+	// Generating a fresh report spends LLM quota: operators only.
+	if !GlobalAuth.MasterConfigured() || !GlobalAuth.IsAuthorized(req, true) {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{
+			"error":   "Unauthorized",
+			"message": "Generating a new AI briefing requires the HoneyTrace operator key.",
+		})
+		return
+	}
+	if r.ai == nil {
+		http.Error(w, "AI service not configured", http.StatusServiceUnavailable)
+		return
 	}
 
 	stats := r.store.GetTelemetryStats(false)

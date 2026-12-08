@@ -23,6 +23,7 @@ import {
   Eye,
 } from 'lucide-react';
 import useTelemetry from '../hooks/useTelemetry';
+import { secureFetch } from '../api/client';
 
 interface AbuseData {
   ip: string;
@@ -139,8 +140,8 @@ export default function ThreatRadar() {
     setIsLoadingIntel(true);
     try {
       const [abuseRes, gnRes] = await Promise.allSettled([
-        fetch(`/api/v1/telemetry/ip-intel?ip=${encodeURIComponent(target)}`).then((r) => r.json()),
-        fetch(`/api/v1/telemetry/greynoise?ip=${encodeURIComponent(target)}`).then((r) => r.json()),
+        secureFetch(`/api/v1/telemetry/ip-intel?ip=${encodeURIComponent(target)}`).then((r) => r.json()),
+        secureFetch(`/api/v1/telemetry/greynoise?ip=${encodeURIComponent(target)}`).then((r) => r.json()),
       ]);
 
       const abuseData: AbuseData | undefined =
@@ -180,7 +181,7 @@ export default function ThreatRadar() {
     const targets = [...topIPs, ...liveUnique10];
     targets.forEach((item) => {
       if (item.ip && !intelCache[item.ip]) {
-        fetch(`/api/v1/telemetry/radar?ip=${encodeURIComponent(item.ip)}`)
+        secureFetch(`/api/v1/telemetry/radar?ip=${encodeURIComponent(item.ip)}`)
           .then((r) => r.json())
           .then((dualData) => {
             if (dualData && !dualData.error) {

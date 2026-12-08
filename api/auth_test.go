@@ -109,3 +109,43 @@ func TestRateLimit_TokenBucket(t *testing.T) {
 		t.Errorf("Request from different IP should have been allowed")
 	}
 }
+
+func TestAuth_MasterRoutesFailClosedWithoutKey(t *testing.T) {
+	prev := *GlobalAuth
+	defer func() { *GlobalAuth = prev }()
+	GlobalAuth.MasterAPIKey = ""
+	GlobalAuth.DashboardKey = ""
+	GlobalAuth.DevMode = false
+
+	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+
+	rec := httptest.NewRecorder()
+	RequireMasterAuth(ok).ServeHTTP(rec, httptest.NewRequest("POST", "/api/v1/ai/chat", nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("master route without configured key: expected 503, got %d", rec.Code)
+	}
+
+	// Any guessed key must not unlock it either.
+	req := httptest.NewRequest("POST", "/api/v1/ai/chat", nil)
+	req.Header.Set("X-API-Key", "anything")
+	rec = httptest.NewRecorder()
+	RequireMasterAuth(ok).ServeHTTP(rec, req)
+	if rec.Code == http.StatusOK {
+		t.Errorf("master route without configured key must not return 200")
+	}
+
+	// General routes remain open.
+	rec = httptest.NewRecorder()
+	RequireGeneralAuth(ok).ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/telemetry/stats", nil))
+	if rec.Code != http.StatusOK {
+		t.Errorf("general route: expected 200, got %d", rec.Code)
+	}
+
+	// Dev mode opts back in for local work.
+	GlobalAuth.DevMode = true
+	rec = httptest.NewRecorder()
+	RequireMasterAuth(ok).ServeHTTP(rec, httptest.NewRequest("POST", "/api/v1/ai/chat", nil))
+	if rec.Code != http.StatusOK {
+		t.Errorf("dev mode: expected 200, got %d", rec.Code)
+	}
+}
