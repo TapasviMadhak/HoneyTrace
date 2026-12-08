@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# HoneyTrace host firewall. Installed to /usr/local/sbin/honeytrace-firewall and run by
+# honeytrace-firewall.service at boot, so the rules no longer depend on a hand-saved
+# /etc/sysconfig/iptables (iptables.service was never enabled, so they did not survive reboots).
+#
+#   apply   install/refresh all HoneyTrace rules (idempotent)
+#   remove  delete them again
+#
+# Rules live in dedicated chains so they can be flushed and rebuilt without touching
+# Tailscale's own ts-* chains:
+#   nat/HT-PREROUTING : public TCP/22 -> Cowrie on 2222 (Tailscale traffic is never redirected)
+#   filter/HT-COWRIE-OUT : the cowrie user cannot reach IMDS, the VPC, loopback or the tailnet
+set -euo pipefail
+
+IPT=/usr/sbin/iptables
+COWRIE_USER=cowrie
+COWRIE_PORT=2222
+
+ensure_chain() { # table chain
+  "$IPT" -t "$1" -N "$2" 2>/dev/null || true
+  "$IPT" -t "$1" -F "$2"
+}
+
+ensure_jump() { # table parent chain
+  "$IPT" -t "$1" -C "$2" -j "$3" 2>/dev/null || "$IPT" -t "$1" -I "$2" 1 -j "$3"
+}
+
+drop_jump() { # table parent chain
+  while "$IPT" -t "$1" -C "$2" -j "$3" 2>/dev/null; do "$IPT" -t "$1" -D "$2" -j "$3"; done
+}
+
+remove_legacy() {
+  # Rules added by hand / older scripts. Removing them is harmless if absent.
+  local r
+  while read -r r; do
+    [[ -z "$r" ]] && continue
+    # shellcheck disable=SC2086
+    while "$IPT" -t nat -C PREROUTING $r 2>/dev/null; do "$IPT" -t nat -D PREROUTING $r; done
+  done <<RULES
+-p tcp --dport 22 -j REDIRECT --to-ports ${COWRIE_PORT}
+! -i tailscale0 -p tcp --dport 22 -j REDIRECT --to-ports ${COWRIE_PORT}
+-s 49.36.78.52/32 -p tcp --dport 22 -j ACCEPT
+-s 49.36.0.0/14 -p tcp --dport 22 -j ACCEPT
+RULES
+  local uid
+  uid="$(id -u "$COWRIE_USER")"
+  for dst in 192.168.0.0/16 172.16.0.0/12 10.0.0.0/8 127.0.0.0/8 169.254.0.0/16 169.254.169.254/32 100.64.0.0/10; do
+    while "$IPT" -C OUTPUT -d "$dst" -m owner --uid-owner "$uid" -j DROP 2>/dev/null; do
+      "$IPT" -D OUTPUT -d "$dst" -m owner --uid-owner "$uid" -j DROP
+    done
+  done
+  while "$IPT" -C OUTPUT -o tailscale0 -m owner --uid-owner "$uid" -j DROP 2>/dev/null; do
+    "$IPT" -D OUTPUT -o tailscale0 -m owner --uid-owner "$uid" -j DROP
+  done
+  # Old accept rules for 22/2222 in INPUT are no-ops (policy ACCEPT); drop the clutter.
+  for p in 22 2222; do
+    while "$IPT" -C INPUT -p tcp -m tcp --dport "$p" -j ACCEPT 2>/dev/null; do
+      "$IPT" -D INPUT -p tcp -m tcp --dport "$p" -j ACCEPT
+    done
+  done
+}
+
+apply() {
+  id -u "$COWRIE_USER" >/dev/null
+  remove_legacy
+
+  ensure_chain nat HT-PREROUTING
+  "$IPT" -t nat -A HT-PREROUTING -i tailscale0 -j RETURN
+  "$IPT" -t nat -A HT-PREROUTING -p tcp --dport 22 -j REDIRECT --to-ports "$COWRIE_PORT"
+  ensure_jump nat PREROUTING HT-PREROUTING
+
+  ensure_chain filter HT-COWRIE-OUT
+  "$IPT" -A HT-COWRIE-OUT -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN
+  "$IPT" -A HT-COWRIE-OUT -o tailscale0 -j DROP
+  for dst in 100.64.0.0/10 169.254.0.0/16 127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do
+    "$IPT" -A HT-COWRIE-OUT -d "$dst" -j DROP
+  done
+  local uid
+  uid="$(id -u "$COWRIE_USER")"
+  "$IPT" -C OUTPUT -m owner --uid-owner "$uid" -j HT-COWRIE-OUT 2>/dev/null || \
+    "$IPT" -I OUTPUT 1 -m owner --uid-owner "$uid" -j HT-COWRIE-OUT
+
+  echo "honeytrace-firewall: rules applied"
+}
+
+remove() {
+  drop_jump nat PREROUTING HT-PREROUTING
+  "$IPT" -t nat -F HT-PREROUTING 2>/dev/null || true
+  "$IPT" -t nat -X HT-PREROUTING 2>/dev/null || true
+  local uid
+  uid="$(id -u "$COWRIE_USER")"
+  while "$IPT" -C OUTPUT -m owner --uid-owner "$uid" -j HT-COWRIE-OUT 2>/dev/null; do
+    "$IPT" -D OUTPUT -m owner --uid-owner "$uid" -j HT-COWRIE-OUT
+  done
+  "$IPT" -F HT-COWRIE-OUT 2>/dev/null || true
+  "$IPT" -X HT-COWRIE-OUT 2>/dev/null || true
+  echo "honeytrace-firewall: rules removed"
+}
+
+case "${1:-apply}" in
+  apply) apply ;;
+  remove) remove ;;
+  *) echo "usage: $0 {apply|remove}" >&2; exit 2 ;;
+esac

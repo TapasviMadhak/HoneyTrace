@@ -13,10 +13,10 @@ flowchart TB
  subgraph WAN["Public Internet"]
         A["Adversaries / Botnets<br>(SSH Brute-force &amp; Scanners)"]
   end
- subgraph VERCEL_EDGE["Vercel Global Edge Network"]
+ subgraph VERCEL_EDGE["Web Tier on EC2 (nginx :443)"]
         DNS["Custom Domain (HTTPS)<br>honeytrace.tapasvimadhak.works"]
         SPA["React 18 + Vite Cyber HUD<br>(3D Threat Globe &amp; Threat Radar)"]
-        PROXY["Vercel Serverless Rewrites<br>(vercel.json /api/* proxy)"]
+        PROXY["nginx reverse proxy<br>(/api/* to 127.0.0.1:8080)"]
   end
  subgraph THREAT_INTEL["External Threat Intelligence APIs"]
         ABUSE["AbuseIPDB API v2<br>(IP Threat Score &amp; Auto-Report)"]
@@ -36,7 +36,7 @@ flowchart TB
  subgraph BACKEND_STACK["HoneyTrace Analytics Core"]
         INGEST["honeytrace-ingest (Go Daemon)<br>(Tail Parser, GeoIP, GeoLite2 Enrichment)"]
         SQLITE[("SQLite Database<br>(WAL Mode Enabled)")]
-        API["honeytrace-api (Go REST/SSE)<br>(Port :8080)"]
+        API["honeytrace-api (Go REST/SSE)<br>(127.0.0.1:8080)"]
         RADAR["Threat Reputation Radar Core<br>(Dual AbuseIPDB + GreyNoise Cache)"]
         WORDLIST["Dynamic Wordlist Generator<br>(Unique Passwords / Shell Commands)"]
   end
@@ -123,6 +123,6 @@ flowchart TB
 - **Dynamic Attacker Wordlist**: Aggregates attacker brute-force credentials and shell commands into live downloadable `.txt` files.
 
 ### 3. Frontend & Global Edge Delivery
-- **Vercel Edge Network**: Hosted at `https://honeytrace.tapasvimadhak.works` with zero-config HTTPS and global low-latency CDN.
-- **API Edge Proxy (`vercel.json`)**: Serverless rewrites relay `/api/*` requests over HTTPS directly to the AWS EC2 Go backend (`:8080`).
+- **nginx on the EC2 host**: Serves `https://honeytrace.tapasvimadhak.works` with a Let's Encrypt certificate (auto-renewed) and security headers.
+- **API reverse proxy**: nginx relays `/api/*` to the Go backend, which listens on `127.0.0.1:8080` only. See [DEPLOYMENT.md](DEPLOYMENT.md).
 - **Live Threat Radar (`/radar`)**: Interactive deep lookup, 1-click smooth inspect, and dedicated filter tabs (Top 10 Attackers, Critical Threats $\ge 75\%$, Live Feed 10 Unique non-repeating IPs).

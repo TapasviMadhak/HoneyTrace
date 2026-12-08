@@ -1,0 +1,44 @@
+[Unit]
+Description=HoneyTrace API (Go REST API + dashboard backend)
+After=network-online.target cowrie.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=honeytrace
+Group=honeytrace
+WorkingDirectory=/opt/honeytrace/current
+EnvironmentFile=/etc/honeytrace/honeytrace.env
+EnvironmentFile=-/etc/honeytrace/secrets.env
+ExecStart=/opt/honeytrace/current/bin/honeytrace-api
+Restart=always
+RestartSec=3
+
+# Sandboxing: the API only needs to write its database and read Cowrie's logs/tty recordings.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/honeytrace/data
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

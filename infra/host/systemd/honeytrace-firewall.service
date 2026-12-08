@@ -1,0 +1,14 @@
+[Unit]
+Description=HoneyTrace host firewall (port 22 -> Cowrie redirect, Cowrie egress jail)
+After=network-online.target tailscaled.service
+Wants=network-online.target
+Before=cowrie.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/honeytrace-firewall apply
+ExecStop=/usr/local/sbin/honeytrace-firewall remove
+
+[Install]
+WantedBy=multi-user.target
