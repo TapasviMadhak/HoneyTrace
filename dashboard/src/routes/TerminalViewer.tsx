@@ -1,20 +1,38 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
-  Terminal as TerminalIcon,
-  Play,
-  Pause,
-  RotateCcw,
-  RefreshCw,
-  Search,
-  Server,
-  Zap,
-  Activity,
-  User,
+  ChevronLeft,
   Clock,
-  Sparkles,
+  ListVideo,
+  Pause,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  SkipForward,
+  Terminal as TerminalIcon,
+  User,
 } from 'lucide-react';
-import { getAuthHeaders, isAuthFailure, secureFetch } from '../api/client';
-import { LockedNotice, useHasApiKey } from '../components/OperatorKey';
+import { secureFetch } from '../api/client';
+import { API_BASE_URL, useApi } from '../hooks/useApi';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  ErrorNotice,
+  Page,
+  PageHeader,
+  Panel,
+  SearchInput,
+  ShowMore,
+  Skeleton,
+  SkeletonRows,
+  Tabs,
+  fmtAgo,
+  fmtDateTime,
+  fmtDuration,
+  fmtNum,
+  useNow,
+} from '../components/ui';
 
 interface CommandItem {
   id: string;
@@ -24,439 +42,481 @@ interface CommandItem {
   command: string;
 }
 
-interface SessionRecordingFrame {
+interface Frame {
   time_offset_ms: number;
   direction: string;
   data: string;
 }
 
-interface SessionRecording {
+interface Recording {
   id: string;
-  filename: string;
   source_ip: string;
   username: string;
   first_seen: string;
   duration_sec: number;
   size_bytes: number;
   command_list: string[];
-  frames?: SessionRecordingFrame[];
+  frames?: Frame[];
 }
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+// Cowrie output can contain terminal escape codes; we render plain text.
+// eslint-disable-next-line no-control-regex
+const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][A-Z0-9]|[\x00-\x08\x0b\x0c\x0e-\x1a\x1c-\x1f]/g;
+const clean = (s: string) => s.replace(ANSI, '').replace(/\r\n/g, '\n').replace(/\r/g, '');
+
+const SPEEDS = [1, 2, 4, 8];
+const LIST_PAGE = 40;
+
+type Mode = 'replays' | 'commands';
 
 export default function TerminalViewer() {
-  const [recordings, setRecordings] = useState<SessionRecording[]>([]);
-  const [selectedSessionId, setSelectedSessionId] = useState<string>('');
-  const [activeReplay, setActiveReplay] = useState<SessionRecording | null>(null);
-  const [commands, setCommands] = useState<CommandItem[]>([]);
-  const [activeMode, setActiveMode] = useState<'replay' | 'live'>('replay');
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [playbackSpeed, setPlaybackSpeed] = useState(2); // 2x speed by default
-  const [currentFrameIdx, setCurrentFrameIdx] = useState(0);
-  const [terminalOutput, setTerminalOutput] = useState('');
-  const [searchTerm, setSearchTerm] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [replayLocked, setReplayLocked] = useState(false);
-  const hasKey = useHasApiKey();
+  useNow();
+  const [params, setParams] = useSearchParams();
+  const [mode, setMode] = useState<Mode>('replays');
+  const recs = useApi<{ items: Recording[] }>('/api/v1/telemetry/sessions/recordings', 30000);
+  const cmds = useApi<{ items: CommandItem[] }>('/api/v1/telemetry/commands', 30000);
 
-  const terminalEndRef = useRef<HTMLDivElement>(null);
-  const playTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const recordings = useMemo(() => (Array.isArray(recs.data?.items) ? recs.data!.items : []), [recs.data]);
+  const commands = useMemo(() => (Array.isArray(cmds.data?.items) ? cmds.data!.items : []), [cmds.data]);
 
-  // 1. Fetch available recorded sessions and raw commands
-  const fetchAllData = () => {
-    setIsLoading(true);
-    Promise.all([
-      secureFetch(`${API_BASE_URL}/api/v1/telemetry/sessions/recordings`, { headers: { ...getAuthHeaders() } })
-        .then((res) => (res.ok ? res.json() : null))
-        .catch(() => null),
-      secureFetch(`${API_BASE_URL}/api/v1/telemetry/commands`, { headers: { ...getAuthHeaders() } })
-        .then((res) => (res.ok ? res.json() : null))
-        .catch(() => null),
-    ])
-      .then(([recData, cmdData]) => {
-        if (recData && Array.isArray(recData.items) && recData.items.length > 0) {
-          setRecordings(recData.items);
-          if (!selectedSessionId) {
-            setSelectedSessionId(recData.items[0].id);
-          }
-        }
-        if (cmdData && Array.isArray(cmdData.items)) {
-          setCommands(cmdData.items);
-        }
-      })
-      .finally(() => {
-        setIsLoading(false);
-      });
+  const selected = params.get('session') || '';
+  const select = (id: string) => {
+    const next = new URLSearchParams(params);
+    if (id) next.set('session', id);
+    else next.delete('session');
+    setParams(next);
   };
 
+  // Desktop: pick the newest session automatically so the player isn't empty.
   useEffect(() => {
-    fetchAllData();
-  }, []);
-
-  // 2. Fetch specific session frames when selected
-  useEffect(() => {
-    if (!selectedSessionId) return;
-
-    setIsPlaying(false);
-    setCurrentFrameIdx(0);
-    setTerminalOutput('');
-
-    secureFetch(`${API_BASE_URL}/api/v1/telemetry/sessions/replay?id=${selectedSessionId}`, {
-      headers: { ...getAuthHeaders() },
-    })
-      .then((res) => {
-        setReplayLocked(isAuthFailure(res));
-        return res.ok ? res.json() : null;
-      })
-      .then((data: SessionRecording | null) => {
-        if (data) {
-          setActiveReplay(data);
-          if (data.frames && data.frames.length > 0) {
-            // Render first frame immediately
-            setTerminalOutput(data.frames[0].data);
-            setCurrentFrameIdx(1);
-          }
-        }
-      })
-      .catch((err) => console.warn('Error loading session replay:', err));
-  }, [selectedSessionId, hasKey]);
-
-  // 3. Playback Frame Ticker Loop
-  useEffect(() => {
-    if (!isPlaying || !activeReplay || !activeReplay.frames || activeReplay.frames.length === 0) {
-      if (playTimerRef.current) clearInterval(playTimerRef.current);
-      return;
+    if (!selected && recordings.length && window.matchMedia('(min-width: 1024px)').matches) {
+      const next = new URLSearchParams(params);
+      next.set('session', recordings[0].id);
+      setParams(next, { replace: true });
     }
+  }, [recordings, selected, params, setParams]);
 
-    const frames = activeReplay.frames;
-
-    if (currentFrameIdx >= frames.length) {
-      setIsPlaying(false);
-      return;
-    }
-
-    const currFrame = frames[currentFrameIdx];
-    const prevFrame = currentFrameIdx > 0 ? frames[currentFrameIdx - 1] : { time_offset_ms: 0 };
-    const rawDelay = Math.max(20, currFrame.time_offset_ms - prevFrame.time_offset_ms);
-    const delay = Math.max(30, Math.min(1500, rawDelay / playbackSpeed));
-
-    playTimerRef.current = setTimeout(() => {
-      setTerminalOutput((prev) => prev + currFrame.data);
-      setCurrentFrameIdx((idx) => idx + 1);
-    }, delay);
-
-    return () => {
-      if (playTimerRef.current) clearTimeout(playTimerRef.current);
-    };
-  }, [isPlaying, currentFrameIdx, activeReplay, playbackSpeed]);
-
-  // Auto-scroll to bottom of terminal
-  useEffect(() => {
-    if (terminalEndRef.current) {
-      terminalEndRef.current.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [terminalOutput]);
-
-  const handleRestart = () => {
-    setIsPlaying(false);
-    setCurrentFrameIdx(0);
-    setTerminalOutput(activeReplay?.frames?.[0]?.data || '');
-    setTimeout(() => setIsPlaying(true), 150);
-  };
-
-  const handlePlayPause = () => {
-    if (currentFrameIdx >= (activeReplay?.frames?.length || 0)) {
-      handleRestart();
-    } else {
-      setIsPlaying(!isPlaying);
-    }
-  };
-
-  const totalFrames = activeReplay?.frames?.length || 1;
-  const progressPct = Math.min(100, Math.round((currentFrameIdx / totalFrames) * 100));
-
-  const filteredRecordings = recordings.filter(
-    (r) =>
-      r.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      r.source_ip.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      r.username.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (r.command_list && r.command_list.some((c) => c.toLowerCase().includes(searchTerm.toLowerCase())))
-  );
+  const refreshing = recs.refreshing || cmds.refreshing;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
-      {replayLocked && (
-        <LockedNotice message="Session replay is operator-only. Enter the key to watch recorded attacker sessions." />
+    <Page>
+      <PageHeader
+        eyebrow="Session replays"
+        icon={<TerminalIcon className="h-3.5 w-3.5" />}
+        title="Watch attackers at the keyboard"
+        description="Every session that gets past the login is recorded keystroke by keystroke. Press play to see exactly what the bot or person typed, at the speed they typed it. Nothing they run is real: the shell is a convincing fake."
+        actions={
+          <Button
+            onClick={() => {
+              recs.reload();
+              cmds.reload();
+            }}
+            disabled={refreshing}
+          >
+            <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
+        }
+      />
+
+      <Tabs<Mode>
+        value={mode}
+        onChange={setMode}
+        tabs={[
+          {
+            id: 'replays',
+            label: 'Replays',
+            count: recs.loading ? undefined : recordings.length,
+            icon: <ListVideo className="h-4 w-4" />,
+          },
+          {
+            id: 'commands',
+            label: 'Every command',
+            count: cmds.loading ? undefined : commands.length,
+            icon: <TerminalIcon className="h-4 w-4" />,
+          },
+        ]}
+      />
+
+      {mode === 'replays' ? (
+        <>
+          {recs.error && <ErrorNotice onRetry={recs.reload}>{recs.error}</ErrorNotice>}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
+            <div className={`min-w-0 ${selected ? "hidden lg:block" : ""}`}>
+              <SessionList recordings={recordings} loading={recs.loading} selected={selected} onSelect={select} />
+            </div>
+            <div className={`min-w-0 ${selected ? "" : "hidden lg:block"}`}>
+              {selected ? (
+                <Player id={selected} onBack={() => select('')} />
+              ) : (
+                <Panel>
+                  <EmptyState title="Pick a session" icon={<ListVideo className="h-5 w-5" />}>
+                    Choose a recording on the left to start watching.
+                  </EmptyState>
+                </Panel>
+              )}
+            </div>
+          </div>
+        </>
+      ) : (
+        <CommandLog
+          commands={commands}
+          loading={cmds.loading}
+          error={cmds.error}
+          reload={cmds.reload}
+          onOpen={(id) => {
+            setMode('replays');
+            select(id);
+          }}
+        />
       )}
-      {/* Top Banner */}
-      <div className="hud-card p-6 border-l-4 border-l-[#00ff9d]">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div>
-            <div className="flex items-center gap-2 mb-1.5">
-              <span className="p-1.5 rounded-lg bg-[#00ff9d]/10 border border-[#00ff9d]/30 text-[#00ff9d]">
-                <TerminalIcon className="w-5 h-5" />
-              </span>
-              <span className="text-xs font-mono font-bold tracking-widest text-[#00ff9d] uppercase">
-                INTERACTIVE FORENSICS &amp; TTY REPLAY
+    </Page>
+  );
+}
+
+function SessionList({
+  recordings,
+  loading,
+  selected,
+  onSelect,
+}: {
+  recordings: Recording[];
+  loading: boolean;
+  selected: string;
+  onSelect: (id: string) => void;
+}) {
+  const [q, setQ] = useState('');
+  const [shown, setShown] = useState(LIST_PAGE);
+  const filtered = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    if (!s) return recordings;
+    return recordings.filter(
+      (r) =>
+        r.source_ip.toLowerCase().includes(s) ||
+        (r.username || '').toLowerCase().includes(s) ||
+        (r.command_list || []).some((c) => c.toLowerCase().includes(s))
+    );
+  }, [recordings, q]);
+
+  return (
+    <Panel title="Recorded sessions" subtitle="Newest first" bodyClassName="p-3" className="lg:sticky lg:top-6">
+      <SearchInput value={q} onChange={setQ} placeholder="Search IP or command…" />
+      <div className="mt-3 space-y-2 lg:max-h-[620px] lg:overflow-y-auto lg:pr-1">
+        {loading ? (
+          <SkeletonRows rows={6} />
+        ) : filtered.length === 0 ? (
+          <EmptyState title={q ? 'No matches' : 'No recordings yet'}>
+            {q ? 'Try a different IP or command.' : 'Recordings appear as soon as an attacker logs in.'}
+          </EmptyState>
+        ) : (
+          <>
+            {filtered.slice(0, shown).map((r) => {
+              const active = r.id === selected;
+              const n = r.command_list?.length || 0;
+              return (
+                <button
+                  key={r.id}
+                  onClick={() => onSelect(r.id)}
+                  className={`w-full rounded-xl border p-3 text-left transition-colors ${
+                    active ? 'border-cyan-400/50 bg-cyan-400/10' : 'border-ink-700 bg-ink-850 hover:border-ink-500'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-mono text-sm font-semibold text-white">{r.source_ip}</span>
+                    <span className="shrink-0 text-xs text-slate-500" title={fmtDateTime(r.first_seen)}>
+                      {fmtAgo(r.first_seen)}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 truncate rounded-md bg-ink-950/70 px-2 py-1 font-mono text-xs text-emerald-300">
+                    {n ? `$ ${r.command_list[0]}` : <span className="text-slate-500">no commands typed</span>}
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-3 text-xs text-slate-500">
+                    <span>
+                      {n} command{n === 1 ? '' : 's'}
+                    </span>
+                    <span>{fmtDuration(r.duration_sec)}</span>
+                    {r.username && <span className="truncate">as {r.username}</span>}
+                  </div>
+                </button>
+              );
+            })}
+            <ShowMore shown={shown} total={filtered.length} onMore={() => setShown((s) => s + LIST_PAGE)} />
+          </>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+function Player({ id, onBack }: { id: string; onBack: () => void }) {
+  const [rec, setRec] = useState<Recording | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [idx, setIdx] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(2);
+  const screenRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setErr(null);
+    setRec(null);
+    setIdx(0);
+    setPlaying(false);
+    secureFetch(`${API_BASE_URL}/api/v1/telemetry/sessions/replay?id=${encodeURIComponent(id)}`)
+      .then(async (res) => {
+        if (res.status === 404) throw new Error('There is no recording for this session.');
+        if (res.status === 429) throw new Error('Too many requests. Give it a few seconds and try again.');
+        if (!res.ok) throw new Error(`Couldn't load the recording (HTTP ${res.status}).`);
+        return res.json();
+      })
+      .then((d: Recording) => {
+        if (!alive) return;
+        setRec(d);
+        setIdx(d.frames?.length ? 1 : 0);
+        setPlaying(true);
+      })
+      .catch((e: Error) => alive && setErr(e.message))
+      .finally(() => alive && setLoading(false));
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+
+  const frames = useMemo(() => rec?.frames || [], [rec]);
+  const done = idx >= frames.length;
+
+  useEffect(() => {
+    if (!playing) return;
+    if (done) {
+      setPlaying(false);
+      return;
+    }
+    const prev = idx > 0 ? frames[idx - 1].time_offset_ms : 0;
+    const gap = Math.max(0, frames[idx].time_offset_ms - prev);
+    const delay = Math.min(1800, Math.max(25, gap / speed));
+    const t = setTimeout(() => setIdx((i) => i + 1), delay);
+    return () => clearTimeout(t);
+  }, [playing, idx, frames, speed, done]);
+
+  const text = useMemo(() => clean(frames.slice(0, idx).map((f) => f.data).join('')), [frames, idx]);
+
+  useEffect(() => {
+    const el = screenRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [text]);
+
+  const pct = frames.length ? Math.round((idx / frames.length) * 100) : 0;
+  const elapsed = idx > 0 && frames.length ? frames[Math.min(idx, frames.length) - 1].time_offset_ms / 1000 : 0;
+  const totalSec = frames.length ? frames[frames.length - 1].time_offset_ms / 1000 : 0;
+
+  const toggle = () => {
+    if (done) {
+      setIdx(frames.length ? 1 : 0);
+      setPlaying(true);
+    } else setPlaying((p) => !p);
+  };
+
+  return (
+    <section className="overflow-hidden rounded-2xl border border-ink-700 bg-ink-900/80">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-700/70 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <button
+            onClick={onBack}
+            className="-ml-1 rounded-lg p-1 text-slate-400 hover:bg-ink-800 hover:text-white lg:hidden"
+            aria-label="Back to sessions"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <div className="min-w-0">
+            <div className="truncate font-mono text-sm font-semibold text-white">{rec?.source_ip || '…'}</div>
+            <div className="flex items-center gap-3 text-xs text-slate-500">
+              {rec?.username && (
+                <span className="flex items-center gap-1">
+                  <User className="h-3 w-3" />
+                  {rec.username}
+                </span>
+              )}
+              <span className="flex items-center gap-1">
+                <Clock className="h-3 w-3" />
+                {fmtDuration(totalSec)}
               </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              Attacker Session Video Replay &amp; Terminal Stream
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-400 font-mono mt-1">
-              Watch authentic recorded botnet sessions step-by-step with typing speeds, command attempts, and live execution streams.
-            </p>
           </div>
+        </div>
+        {rec?.source_ip && (
+          <Link
+            to={`/radar?ip=${encodeURIComponent(rec.source_ip)}`}
+            className="text-xs font-medium text-cyan-300 hover:text-cyan-200"
+          >
+            Look up this IP
+          </Link>
+        )}
+      </div>
 
-          {/* Mode Switcher */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setActiveMode('replay')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-mono font-bold transition-all ${
-                activeMode === 'replay'
-                  ? 'bg-[#00ff9d]/20 text-[#00ff9d] border border-[#00ff9d]/40 shadow-[0_0_15px_rgba(0,255,157,0.2)]'
-                  : 'bg-[#0d1117] text-slate-400 hover:text-white border border-[#1e2638]'
-              }`}
-            >
-              <Play className="w-3.5 h-3.5" />
-              <span>Session Replay ({recordings.length})</span>
-            </button>
+      <div className="bg-[#05070a]">
+        <div className="flex items-center gap-1.5 border-b border-white/5 px-4 py-2">
+          <span className="h-2.5 w-2.5 rounded-full bg-rose-500/70" />
+          <span className="h-2.5 w-2.5 rounded-full bg-amber-400/70" />
+          <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/70" />
+          <span className="ml-2 truncate font-mono text-[11px] text-slate-500">decoy shell · nothing here is real</span>
+        </div>
+        <div
+          ref={screenRef}
+          className="h-[52vh] min-h-[280px] overflow-y-auto px-4 py-3 font-mono text-[12.5px] leading-relaxed text-emerald-300 sm:h-[480px] sm:text-[13px]"
+        >
+          {loading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-4 w-3/4" />
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-4 w-2/3" />
+            </div>
+          ) : err ? (
+            <p className="text-amber-300">{err}</p>
+          ) : frames.length === 0 ? (
+            <p className="text-slate-500">This session was recorded but has no terminal output.</p>
+          ) : (
+            <pre className="whitespace-pre-wrap break-words">
+              {text}
+              {!done && <span className="ml-px inline-block h-4 w-2 translate-y-0.5 animate-pulse bg-emerald-300/80" />}
+            </pre>
+          )}
+        </div>
+      </div>
 
-            <button
-              onClick={() => setActiveMode('live')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-mono font-bold transition-all ${
-                activeMode === 'live'
-                  ? 'bg-[#00f0ff]/20 text-[#00f0ff] border border-[#00f0ff]/40 shadow-[0_0_15px_rgba(0,240,255,0.2)]'
-                  : 'bg-[#0d1117] text-slate-400 hover:text-white border border-[#1e2638]'
-              }`}
-            >
-              <Activity className="w-3.5 h-3.5" />
-              <span>Raw Command Log ({commands.length})</span>
-            </button>
+      <div className="h-1 bg-ink-800">
+        <div className="h-full bg-cyan-400 transition-[width] duration-150" style={{ width: `${pct}%` }} />
+      </div>
 
-            <button
-              onClick={fetchAllData}
-              disabled={isLoading}
-              className="p-2 rounded-xl bg-[#0d1117] hover:bg-[#1e2638] border border-[#1e2638] text-slate-300 hover:text-white transition-all disabled:opacity-50"
-              title="Refresh Sessions"
-            >
-              <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin text-[#00ff9d]' : ''}`} />
-            </button>
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div className="flex items-center gap-2">
+          <Button variant="primary" onClick={toggle} disabled={!frames.length}>
+            {playing ? <Pause className="h-4 w-4" /> : done ? <RotateCcw className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+            {playing ? 'Pause' : done ? 'Replay' : 'Play'}
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setIdx(frames.length);
+              setPlaying(false);
+            }}
+            disabled={!frames.length || done}
+            title="Skip to the end"
+          >
+            <SkipForward className="h-4 w-4" />
+            <span className="hidden sm:inline">Skip to end</span>
+          </Button>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="font-mono text-xs tabular-nums text-slate-500">
+            {fmtDuration(elapsed)} / {fmtDuration(totalSec)}
+          </span>
+          <div className="flex rounded-lg border border-ink-700 bg-ink-850 p-0.5" role="group" aria-label="Playback speed">
+            {SPEEDS.map((s) => (
+              <button
+                key={s}
+                onClick={() => setSpeed(s)}
+                aria-pressed={speed === s}
+                className={`rounded-md px-2 py-1 font-mono text-xs ${
+                  speed === s ? 'bg-ink-600 text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {s}×
+              </button>
+            ))}
           </div>
         </div>
       </div>
 
-      {activeMode === 'replay' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left Column: Recorded Sessions List */}
-          <div className="hud-card p-4 flex flex-col h-[650px]">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[#00ff9d]" />
-                <h3 className="text-xs font-mono font-bold uppercase text-slate-200">
-                  Recorded Sessions ({filteredRecordings.length})
-                </h3>
-              </div>
-            </div>
-
-            {/* Search Input */}
-            <div className="relative mb-3">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-              <input
-                type="text"
-                placeholder="Filter by IP, user, session..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#06080d] border border-[#1e2638] text-xs font-mono text-slate-200 placeholder-slate-500 focus:outline-none focus:border-[#00ff9d]/40"
-              />
-            </div>
-
-            {/* Session Items List */}
-            <div className="space-y-2 overflow-y-auto flex-1 pr-1">
-              {filteredRecordings.length > 0 ? (
-                filteredRecordings.map((rec) => {
-                  const isSelected = selectedSessionId === rec.id;
-                  return (
-                    <div
-                      key={rec.id}
-                      onClick={() => setSelectedSessionId(rec.id)}
-                      className={`p-3 rounded-xl border font-mono text-xs cursor-pointer transition-all ${
-                        isSelected
-                          ? 'bg-[#00ff9d]/10 border-[#00ff9d]/50 text-white shadow-[0_0_15px_rgba(0,255,157,0.15)]'
-                          : 'bg-[#06080d]/80 border-[#1e2638] text-slate-300 hover:border-slate-700 hover:bg-[#1e2638]/40'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between text-[11px] mb-1">
-                        <span className="font-bold text-cyan-300 truncate max-w-[130px]">
-                          {rec.source_ip}
-                        </span>
-                        <span className="text-[10px] text-slate-500">
-                          {new Date(rec.first_seen).toLocaleTimeString()}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1">
-                        <span className="flex items-center gap-1">
-                          <User className="w-3 h-3 text-slate-500" />
-                          <span>{rec.username}</span>
-                        </span>
-                        <span className="text-slate-500">
-                          {rec.size_bytes ? `${(rec.size_bytes / 1024).toFixed(1)} KB` : '1.0 KB'}
-                        </span>
-                      </div>
-
-                      {rec.command_list && rec.command_list.length > 0 && (
-                        <div className="p-1 px-2 rounded bg-black/60 border border-[#1e2638] text-[#00ff9d] text-[10px] truncate">
-                          $ {rec.command_list[0]}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="p-8 text-center text-slate-500 font-mono text-xs">
-                  No recorded sessions matching criteria.
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Right 2 Columns: Interactive Terminal Player */}
-          <div className="lg:col-span-2 hud-card flex flex-col h-[650px] overflow-hidden border border-[#00ff9d]/30">
-            {/* Player Controls Bar */}
-            <div className="p-3.5 bg-[#0d1117] border-b border-[#1e2638] flex flex-wrap items-center justify-between gap-3">
-              {/* Session Meta */}
-              <div className="flex items-center gap-3 font-mono text-xs text-slate-300">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-[#00ff9d] animate-pulse" />
-                  <strong className="text-white">{activeReplay?.source_ip || '140.206.107.98'}</strong>
-                </div>
-                <span className="text-slate-500 text-[11px]">
-                  (user: <code className="text-cyan-300">{activeReplay?.username || 'root'}</code>)
-                </span>
-              </div>
-
-              {/* VCR Controls */}
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={handlePlayPause}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#00ff9d]/15 hover:bg-[#00ff9d]/25 border border-[#00ff9d]/40 text-[#00ff9d] font-mono text-xs font-bold transition-all"
-                >
-                  {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                  <span>{isPlaying ? 'Pause' : currentFrameIdx >= totalFrames ? 'Replay' : 'Play'}</span>
-                </button>
-
-                <button
-                  onClick={handleRestart}
-                  className="p-1.5 rounded-lg bg-[#06080d] hover:bg-[#1e2638] border border-[#1e2638] text-slate-400 hover:text-white transition-all"
-                  title="Restart Session"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                </button>
-
-                {/* Speed Selectors */}
-                <div className="flex items-center gap-1 bg-[#06080d] p-1 rounded-lg border border-[#1e2638]">
-                  {[1, 2, 5, 10].map((s) => (
-                    <button
-                      key={s}
-                      onClick={() => setPlaybackSpeed(s)}
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold transition-all ${
-                        playbackSpeed === s
-                          ? 'bg-[#00ff9d] text-black'
-                          : 'text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      {s}x
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Progress Scrubber */}
-            <div className="w-full bg-[#06080d] h-1 border-b border-[#1e2638]">
-              <div
-                className="bg-gradient-to-r from-[#00ff9d] to-[#00f0ff] h-full transition-all duration-150"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
-
-            {/* Simulated ASCII Terminal Output Window */}
-            <div className="flex-1 p-5 overflow-y-auto bg-black font-mono text-xs leading-relaxed text-[#00ff9d] selection:bg-[#00ff9d]/30 selection:text-black">
-              <pre className="whitespace-pre-wrap font-mono break-all font-medium text-[12px]">
-                {terminalOutput || 'Initializing honeypot session stream...'}
-              </pre>
-              <div ref={terminalEndRef} />
-            </div>
-
-            {/* Terminal Bottom Status */}
-            <div className="p-2.5 px-4 bg-[#0d1117] border-t border-[#1e2638] flex items-center justify-between text-[10px] font-mono text-slate-500">
-              <div className="flex items-center gap-2">
-                <Server className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Cowrie Decoy Terminal VT100 Emulator</span>
-              </div>
-              <div className="flex items-center gap-2 text-slate-400">
-                <span>Frame: {currentFrameIdx} / {totalFrames}</span>
-                <span>•</span>
-                <span>Speed: {playbackSpeed}x</span>
-              </div>
-            </div>
+      {rec?.command_list?.length ? (
+        <div className="border-t border-ink-700/70 px-4 py-3">
+          <p className="mb-2 text-xs font-medium text-slate-400">Commands in this session</p>
+          <div className="flex flex-wrap gap-1.5">
+            {rec.command_list.map((c, i) => (
+              <code
+                key={i}
+                className="max-w-full truncate rounded-md border border-ink-700 bg-ink-950/70 px-2 py-1 font-mono text-xs text-emerald-300"
+              >
+                {c}
+              </code>
+            ))}
           </div>
         </div>
-      ) : (
-        /* Mode: Raw Command Log Table */
-        <div className="hud-card overflow-hidden">
-          <div className="p-4 border-b border-[#1e2638] flex items-center justify-between">
-            <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-200">
-              Raw Attacker Infiltration Commands
-            </h3>
-            <span className="text-[10px] font-mono text-slate-400">
-              {commands.length} total commands logged
-            </span>
-          </div>
+      ) : null}
+    </section>
+  );
+}
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left font-mono text-xs">
-              <thead className="bg-[#06080d]/80 text-slate-500 uppercase text-[10px] border-b border-[#1e2638]">
-                <tr>
-                  <th className="p-3">Timestamp</th>
-                  <th className="p-3">Source IP</th>
-                  <th className="p-3">Session ID</th>
-                  <th className="p-3">Command Executed</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#1e2638]/60 text-slate-300">
-                {commands.length > 0 ? (
-                  commands.map((c) => (
-                    <tr key={c.id} className="hover:bg-[#1e2638]/40 transition-colors">
-                      <td className="p-3 text-slate-400 whitespace-nowrap text-[11px]">
-                        {new Date(c.timestamp).toLocaleString()}
-                      </td>
-                      <td className="p-3 font-bold text-cyan-300 whitespace-nowrap">
-                        {c.source_ip}
-                      </td>
-                      <td className="p-3 text-slate-500 whitespace-nowrap text-[10px]">
-                        <code>{c.session_id ? c.session_id.slice(0, 10) : 'N/A'}</code>
-                      </td>
-                      <td className="p-3">
-                        <span className="inline-block px-2.5 py-1 rounded bg-[#06080d] border border-[#1e2638] text-[#00ff9d]">
-                          $ {c.command}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={4} className="p-8 text-center text-slate-500">
-                      No commands logged yet.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+function CommandLog({
+  commands,
+  loading,
+  error,
+  reload,
+  onOpen,
+}: {
+  commands: CommandItem[];
+  loading: boolean;
+  error: string | null;
+  reload: () => void;
+  onOpen: (sessionId: string) => void;
+}) {
+  const [q, setQ] = useState('');
+  const [shown, setShown] = useState(50);
+  const filtered = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    if (!s) return commands;
+    return commands.filter((c) => c.command.toLowerCase().includes(s) || c.source_ip.includes(s));
+  }, [commands, q]);
+
+  return (
+    <Panel
+      title="Every command, newest first"
+      subtitle={`${fmtNum(commands.length)} commands recorded`}
+      action={<SearchInput value={q} onChange={setQ} placeholder="Filter…" className="hidden w-56 sm:block" />}
+      bodyClassName="p-0"
+    >
+      <div className="p-3 sm:hidden">
+        <SearchInput value={q} onChange={setQ} placeholder="Filter commands…" />
+      </div>
+      {error && (
+        <div className="p-3">
+          <ErrorNotice onRetry={reload}>{error}</ErrorNotice>
         </div>
       )}
-    </div>
+      {loading ? (
+        <div className="p-4">
+          <SkeletonRows rows={8} />
+        </div>
+      ) : filtered.length === 0 ? (
+        <EmptyState title={q ? 'No matches' : 'No commands yet'} />
+      ) : (
+        <ul className="divide-y divide-ink-700/60">
+          {filtered.slice(0, shown).map((c) => (
+            <li key={c.id} className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
+              <code className="min-w-0 flex-1 break-all font-mono text-[13px] text-emerald-300">
+                <span className="select-none text-slate-600">$ </span>
+                {c.command}
+              </code>
+              <div className="flex shrink-0 items-center gap-3 text-xs text-slate-500">
+                <span className="font-mono text-slate-400">{c.source_ip}</span>
+                <span title={fmtDateTime(c.timestamp)}>{fmtAgo(c.timestamp)}</span>
+                {c.session_id && (
+                  <button onClick={() => onOpen(c.session_id!)} aria-label="Watch the replay of this session">
+                    <Badge tone="cyan">
+                      <Play className="h-3 w-3" />
+                      Replay
+                    </Badge>
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="pb-4">
+        <ShowMore shown={shown} total={filtered.length} onMore={() => setShown((s) => s + 50)} />
+      </div>
+    </Panel>
   );
 }

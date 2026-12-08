@@ -49,13 +49,13 @@ export function OperatorKeyButton({ className = '' }: { className?: string }) {
         title={has ? 'Operator key saved in this browser' : 'Enter operator key to unlock admin features'}
       >
         {has ? <KeyRound className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-        <span>{has ? 'Operator' : 'Unlock'}</span>
+        <span>{has ? 'Owner key saved' : 'Owner login'}</span>
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 z-50 w-72 p-3 rounded-xl bg-[#0d1117] border border-[#1e2638] shadow-2xl space-y-2">
+        <div className="absolute right-0 mt-2 z-50 w-72 p-3 rounded-xl bg-ink-850 border border-ink-600 shadow-2xl space-y-2">
           <div className="text-[11px] font-mono text-slate-400">
-            Operator key (HONEYTRACE_API_KEY). Stored only in this browser.
+            Site owner only. Paste the HONEYTRACE_API_KEY; it stays in this browser.
           </div>
           <form
             className="flex gap-2"
@@ -70,7 +70,7 @@ export function OperatorKeyButton({ className = '' }: { className?: string }) {
               value={value}
               onChange={(e) => setValue(e.target.value)}
               placeholder="Paste key..."
-              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#06080d] border border-[#1e2638] text-xs font-mono text-slate-200 focus:outline-none focus:border-amber-500/50"
+              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-ink-950 border border-ink-600 text-xs font-mono text-slate-200 focus:outline-none focus:border-amber-500/50"
             />
             <button
               type="submit"

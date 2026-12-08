@@ -7,6 +7,16 @@ export default {
   theme: {
     extend: {
       colors: {
+        // Redesign tokens: calm dark surfaces, one accent, semantic red/amber/green.
+        ink: {
+          950: '#07090d',
+          900: '#0b0e14',
+          850: '#0f131b',
+          800: '#141923',
+          700: '#1c2330',
+          600: '#273042',
+          500: '#3a4559',
+        },
         cyber: {
           bg: '#06080d',
           card: '#0d1117',
