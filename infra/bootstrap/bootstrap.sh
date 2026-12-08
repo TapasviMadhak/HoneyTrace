@@ -17,14 +17,15 @@ run_stage() {
   "${SCRIPT_DIR}/${script}"
 }
 
-run_stage "1/5 Installing Cowrie as the dedicated cowrie user" "install_cowrie.sh"
-run_stage "2/5 Applying the host and Cowrie stealth persona" "stealth_persona.sh"
-run_stage "3/5 Building Cowrie's emulated bait filesystem" "configure_bait_files.sh"
-run_stage "4/5 Installing and starting the Cowrie systemd service" "install_systemd.sh"
-run_stage "5/5 Disabling OpenSSH and installing the persistent port-22 redirect" "harden_ssh.sh"
+run_stage "1/4 Installing Cowrie as the dedicated cowrie user" "install_cowrie.sh"
+run_stage "2/4 Applying the host and Cowrie stealth persona" "stealth_persona.sh"
+run_stage "3/4 Building Cowrie's emulated bait filesystem" "configure_bait_files.sh"
+run_stage "4/4 Installing and starting the Cowrie systemd service" "install_systemd.sh"
 
 echo
-echo "========== HoneyTrace bootstrap complete =========="
+echo "========== Cowrie bootstrap complete =========="
+echo "Next: setup_tailscale.sh + tailscale up, then deploy a release (infra/host/install.sh"
+echo "installs the port-22 redirect, firewall, nginx and the HoneyTrace services)."
 systemctl status cowrie --no-pager
 echo
 echo "Cowrie listener on TCP 2222:"

@@ -135,20 +135,16 @@ flowchart TB
 
 ---
 
-## Live Data Retrieval & Edge Architecture
+## Hosting & Deployment
 
-HoneyTrace uses a high-performance edge-proxy architecture that connects public dashboard deployments to the AWS sensor without exposing server credentials:
+Everything runs on one EC2 instance (Amazon Linux 2023, ap-south-1). There is no Vercel or Cloudflare in the request path.
 
-1. **Vercel Serverless Edge Proxy (`vercel.json`)**:
-   - The React SPA is delivered globally via **Vercel's Edge Network** with automatic SSL/TLS on `honeytrace.tapasvimadhak.works`.
-   - Client queries to `/api/*` are securely proxied over HTTPS to the Go REST API running on AWS EC2 (`https://api.honeytrace.tapasvimadhak.works`).
-   - **Zero Mixed-Content Blocking & Zero CORS Overhead**: Client browsers communicate exclusively via HTTPS.
-2. **Ingress Filtering & Isolation**:
-   - **Strict Administrative IP Filter**: Excludes loopback (`127.0.0.1`), private subnets (`10.0.0.0/8`, `192.168.0.0/16`, `172.16.0.0/12`), Carrier-Grade NAT / Tailscale (`100.64.0.0/10`), and admin workstations so dashboard visits are never ingested or counted as attacks.
-   - **Port 22 Redirection**: Adversaries and testers on port 22 are silently redirected via Linux kernel `iptables` NAT into the Cowrie honeypot on port 2222.
-   - **Encrypted Management**: Real OpenSSH host administration is restricted exclusively to the private Tailscale interface.
-3. **Server-Side API Key Secrecy**:
-   - Groq AI, AbuseIPDB, and GreyNoise API keys are stored strictly on the server in `.env` (`chmod 600`), completely shielded from client-side bundles and Git.
+1. **nginx (TLS on :443)** serves the built dashboard and proxies `/api/*` to the Go API on `127.0.0.1:8080`. One Let's Encrypt certificate covers `honeytrace.tapasvimadhak.works` and `api.honeytrace.tapasvimadhak.works`, renewed by certbot with a deploy hook that reloads nginx.
+2. **Public port 22** is redirected to the Cowrie honeypot (:2222) by `honeytrace-firewall`. Real OpenSSH listens only on the Tailscale address; day-to-day admin is SSM Session Manager or Tailscale.
+3. **Secrets** (Groq, AbuseIPDB, GreyNoise, the HoneyTrace API key) live only on the host in `/etc/honeytrace/secrets.env` (root:honeytrace, 0640). Nothing secret is in the repo or the dashboard bundle.
+4. **Deploys** are automatic: every push to `main` builds the binaries and dashboard in GitHub Actions and rolls them out through SSM, with a health check and automatic rollback.
+
+Infrastructure is code: AWS in [`infra/terraform`](infra/terraform), host config in [`infra/host`](infra/host). See **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** for the full runbook.
 
 ---
 
@@ -237,9 +233,7 @@ HoneyTrace/
 │   │       └── useTelemetry.ts # Telemetry Polling & Live Feed State
 │   ├── public/
 │   │   ├── favicon.svg         # Minimalist Vector Favicon
-│   │   ├── logo.svg            # Branding Asset
-│   │   └── _headers            # Security & CSP Headers
-│   ├── vercel.json             # Vercel Serverless Edge API Rewrites & SPA Routing
+│   │   └── logo.svg            # Branding Asset
 │   └── vite.config.ts          # Vite Build Configuration
 ├── docs/                       # Architectural Assets & Diagrams
 │   ├── ARCHITECTURE.md         # Comprehensive System Architecture Guide
@@ -247,9 +241,11 @@ HoneyTrace/
 ├── ingest/                     # Log Tailer & Event Normalizer (Go)
 │   ├── abuseipdb.go            # Automated Attacker Threat Reporter
 │   └── cowrie_tailer.go        # Real-time JSON Log Parser & Ingress Filter
-├── infra/                      # Cloud Architecture, Bootstrap & Tooling
-│   ├── bootstrap/              # Tailscale & Honeypot Provisioning Scripts
-│   └── tools/                  # Credential Scrubbing & Log Sanitation Scripts
+├── infra/                      # Infrastructure as code
+│   ├── terraform/              # AWS: VPC, security group, EC2, IAM, S3, CI deploy role
+│   ├── host/                   # nginx, systemd units, firewall, install + deploy scripts
+│   ├── bootstrap/              # One-time Cowrie + Tailscale provisioning for a fresh host
+│   └── tools/                  # Cowrie tuning & log scrubbing helpers
 └── package.json                # Root Workspace Commands
 ```
 

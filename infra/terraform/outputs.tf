@@ -42,10 +42,15 @@ output "instance_role_name" {
   value = aws_iam_role.honeytrace.name
 }
 
-output "telemetry_bucket_name" {
-  value = aws_s3_bucket.telemetry.bucket
+output "artifacts_bucket_name" {
+  value = aws_s3_bucket.artifacts.bucket
 }
 
-output "telemetry_cloudfront_oai_path" {
-  value = aws_cloudfront_origin_access_identity.telemetry.cloudfront_access_identity_path
+output "github_deploy_role_arn" {
+  description = "Set as the AWS_DEPLOY_ROLE_ARN variable on the GitHub 'production' environment"
+  value       = aws_iam_role.github_deploy.arn
+}
+
+output "deploy_document_name" {
+  value = aws_ssm_document.deploy.name
 }

@@ -1,0 +1,14 @@
+[Unit]
+Description=HoneyTrace SQLite backup (local + S3)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/honeytrace/infra.env
+ExecStart=/usr/local/sbin/honeytrace-backup
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=yes
+ProtectHome=read-only
+NoNewPrivileges=yes
