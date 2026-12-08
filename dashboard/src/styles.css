@@ -28,11 +28,20 @@
     margin: 0;
     padding: 0;
     overflow-x: hidden;
+  }
+  html {
     background-color: #07090d;
   }
 
   body {
     min-height: 100vh;
+    /* Honeycomb texture + two soft glows: on-brand depth without noise. */
+    background-color: #07090d;
+    background-image:
+      radial-gradient(60rem 30rem at 85% -10%, rgba(246, 180, 64, 0.07), transparent 60%),
+      radial-gradient(50rem 30rem at -10% 110%, rgba(34, 211, 238, 0.06), transparent 60%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0 56 16v32L28 64 0 48V16zM28 64v33' fill='none' stroke='%23ffffff' stroke-opacity='0.025' stroke-width='1'/%3E%3C/svg%3E");
+    background-attachment: fixed;
     color: #e2e8f0;
     -webkit-tap-highlight-color: transparent;
     font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -75,13 +84,13 @@
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 240, 255, 0.4);
+  background: rgba(246, 180, 64, 0.5);
 }
 
 /* Accessibility: visible keyboard focus everywhere, and respect reduced-motion. */
 @layer base {
   :focus-visible {
-    outline: 2px solid var(--cyan);
+    outline: 2px solid #f6b440;
     outline-offset: 2px;
   }
 
@@ -93,4 +102,10 @@
       scroll-behavior: auto !important;
     }
   }
+}
+
+/* Tabular, slightly tighter numerals for stats. */
+.num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
 }

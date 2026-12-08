@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 interface HoneyTraceLogoProps {
   className?: string;
@@ -11,6 +11,8 @@ export const HoneyTraceLogo: React.FC<HoneyTraceLogoProps> = ({
   size = 24,
   showText = false,
 }) => {
+  // Unique per instance: a gradient defined inside a hidden copy (e.g. the mobile bar) would not render.
+  const gid = `ht-honey-${useId().replace(/:/g, '')}`;
   return (
     <div className={`flex items-center gap-2.5 select-none ${className}`}>
       {/* Minimalist Vector Icon */}
@@ -22,17 +24,24 @@ export const HoneyTraceLogo: React.FC<HoneyTraceLogoProps> = ({
         xmlns="http://www.w3.org/2000/svg"
         className="flex-shrink-0"
       >
-        {/* Crisp Hexagon Outline */}
+        <defs>
+          <linearGradient id={gid} x1="4" y1="3" x2="28" y2="29" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#fde7b0" />
+            <stop offset="1" stopColor="#ec9a17" />
+          </linearGradient>
+        </defs>
+        {/* Honeycomb cell */}
         <path
           d="M16 3.2 L27.2 9.6 V22.4 L16 28.8 L4.8 22.4 V9.6 Z"
-          stroke="#22d3ee"
+          fill="rgba(246,180,64,0.10)"
+          stroke={`url(#${gid})`}
           strokeWidth="2.2"
           strokeLinejoin="round"
         />
         {/* Minimalist Geometric 'H' Core */}
         <path
           d="M11 12 V20 M21 12 V20 M11 16 H21"
-          stroke="#22d3ee"
+          stroke={`url(#${gid})`}
           strokeWidth="2.2"
           strokeLinecap="round"
         />
