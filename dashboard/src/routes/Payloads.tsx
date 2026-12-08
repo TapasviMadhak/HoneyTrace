@@ -16,6 +16,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { downloadWithAuth, secureFetch } from '../api/client';
+import { useVisiblePolling } from '../hooks/useVisiblePolling';
 import { LockedNotice } from '../components/OperatorKey';
 
 interface PayloadItem {
@@ -54,6 +55,7 @@ const getDownloadUrl = (sha: string) =>
 export default function Payloads() {
   const [payloads, setPayloads] = useState<PayloadItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [inspectModalOpen, setInspectModalOpen] = useState(false);
@@ -79,14 +81,13 @@ export default function Payloads() {
         }
       })
       .catch((err) => console.warn('Payloads fetch warning:', err))
-      .finally(() => setLoading(false));
+      .finally(() => {
+        setLoading(false);
+        setHasLoaded(true);
+      });
   };
 
-  useEffect(() => {
-    fetchPayloads();
-    const timer = setInterval(fetchPayloads, 10000);
-    return () => clearInterval(timer);
-  }, []);
+  useVisiblePolling(fetchPayloads, 10000);
 
   const handleCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -319,7 +320,11 @@ export default function Payloads() {
               ) : (
                 <tr>
                   <td colSpan={6} className="p-8 text-center text-slate-500 italic">
-                    No malware payloads captured yet. HoneyTrace is monitoring ingress download streams...
+                    {hasLoaded
+                      ? searchTerm
+                        ? `No payloads match "${searchTerm}".`
+                        : 'No malware payloads captured yet. HoneyTrace is monitoring ingress download streams...'
+                      : 'Loading captured payloads...'}
                   </td>
                 </tr>
               )}

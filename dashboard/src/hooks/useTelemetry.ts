@@ -2,6 +2,7 @@ import { createContext, createElement, useCallback, useContext, useEffect, useRe
 import type { ReactNode } from 'react';
 import type { AttackArc, ThreatMarker } from '../components/CyberGlobe';
 import { hasApiKey, secureFetch } from '../api/client';
+import { useVisiblePolling } from './useVisiblePolling';
 
 export interface CountryStat {
   country_code: string;
@@ -199,18 +200,8 @@ function useTelemetryState() {
       });
   }, []);
 
-  // 5-Second polling interval
-  useEffect(() => {
-    fetchTelemetry(false);
-
-    const pollInterval = setInterval(() => {
-      fetchTelemetry(false);
-    }, 5000);
-
-    return () => {
-      clearInterval(pollInterval);
-    };
-  }, [fetchTelemetry]);
+  // 5-second polling, paused while the tab is hidden.
+  useVisiblePolling(() => fetchTelemetry(false), 5000);
 
   // Connect to SSE stream for live real-time attack arcs and feed push
   useEffect(() => {
