@@ -1,6 +1,9 @@
-import { useState, useMemo } from 'react';
-import CyberGlobe, { ThreatMarker } from '../components/CyberGlobe';
-import useTelemetry, { HourlyStat } from '../hooks/useTelemetry';
+import { lazy, Suspense, useState, useMemo } from 'react';
+import type { ThreatMarker } from '../components/CyberGlobe';
+
+// three.js + react-globe.gl are ~1.7 MB; load them after the HUD so stats show immediately.
+const CyberGlobe = lazy(() => import('../components/CyberGlobe'));
+import useTelemetry, { HourlyStat, resolveCountryName } from '../hooks/useTelemetry';
 import {
   ShieldAlert,
   Globe2,
@@ -27,8 +30,18 @@ export default function Globe() {
     liveArcs,
     liveDelta,
     isRefreshing,
+    hasLoaded,
     fetchTelemetry,
   } = useTelemetry();
+
+  // Until the first sync lands, show a pulsing placeholder instead of a misleading "0".
+  const metric = (value: number | string) =>
+    hasLoaded ? value : <span className="inline-block w-14 h-5 align-middle rounded bg-slate-700/40 animate-pulse" aria-label="Loading" />;
+  const loadingRow = (label: string) => (
+    <span className="inline-flex items-center gap-2 text-slate-500">
+      <RefreshCw className="w-3 h-3 animate-spin" /> {label}
+    </span>
+  );
 
   // Selected IP filter for single-graph focus
   const [selectedIP, setSelectedIP] = useState<string | null>(null);
@@ -139,6 +152,13 @@ export default function Globe() {
     <div className="relative w-full h-full min-h-[640px] rounded-2xl overflow-hidden bg-[#06080d] border border-[#1e2638] shadow-2xl">
       {/* 1. Full-Screen 3D CyberGlobe Canvas */}
       <div className="absolute inset-0 z-0">
+        <Suspense
+          fallback={
+            <div className="h-full w-full flex items-center justify-center">
+              <div className="w-[min(60vw,60vh)] aspect-square rounded-full border border-[#00f0ff]/20 bg-[radial-gradient(circle_at_35%_35%,rgba(0,240,255,0.12),transparent_60%)] animate-pulse" />
+            </div>
+          }
+        >
         <CyberGlobe
           markers={markers}
           liveArcs={liveArcs}
@@ -150,6 +170,7 @@ export default function Globe() {
             if (m.ip) setSelectedIP(m.ip);
           }}
         />
+        </Suspense>
       </div>
 
       {/* Subtle Starfield & Vignette Gradient Overlay */}
@@ -264,7 +285,7 @@ export default function Globe() {
                   <span>Attempts</span>
                 </div>
                 <div className="text-lg font-mono font-black text-white mt-0.5 tracking-tight">
-                  {totalAttemptsDisplay.toLocaleString()}
+                  {metric(totalAttemptsDisplay.toLocaleString())}
                 </div>
               </div>
 
@@ -275,7 +296,7 @@ export default function Globe() {
                   <span>Unique IPs</span>
                 </div>
                 <div className="text-lg font-mono font-black text-cyan-300 mt-0.5 tracking-tight">
-                  {uniqueIpsDisplay.toLocaleString()}
+                  {metric(uniqueIpsDisplay.toLocaleString())}
                 </div>
               </div>
 
@@ -286,7 +307,7 @@ export default function Globe() {
                   <span>Countries</span>
                 </div>
                 <div className="text-lg font-mono font-black text-purple-300 mt-0.5 tracking-tight">
-                  {countriesCountDisplay}
+                  {metric(countriesCountDisplay)}
                 </div>
               </div>
 
@@ -297,7 +318,7 @@ export default function Globe() {
                   <span>Breaches</span>
                 </div>
                 <div className="text-lg font-mono font-black text-amber-300 mt-0.5 tracking-tight">
-                  {breachesCountDisplay}
+                  {metric(breachesCountDisplay)}
                 </div>
               </div>
             </div>
@@ -381,7 +402,7 @@ export default function Globe() {
                         ) : (
                           <tr>
                             <td colSpan={3} className="py-3 text-center text-xs text-slate-500">
-                              No source IP patterns recorded yet.
+                              {hasLoaded ? 'No source IP patterns recorded yet.' : loadingRow('Loading top attackers...')}
                             </td>
                           </tr>
                         )}
@@ -429,7 +450,7 @@ export default function Globe() {
                           <div className="flex items-center gap-1.5 truncate">
                             <span className="text-sm">{getFlagEmoji(c.country_code)}</span>
                             <span className="font-semibold text-slate-200 truncate max-w-[140px]">
-                              {c.country_name || c.country_code}
+                              {resolveCountryName(c.country_code, c.country_name)}
                             </span>
                           </div>
                           <div className="flex items-center gap-2 flex-shrink-0 text-[11px]">
@@ -447,7 +468,7 @@ export default function Globe() {
                     ))
                   ) : (
                     <div className="text-center py-3 text-xs font-mono text-slate-500">
-                      Waiting for geo-resolved ingress events...
+                      {hasLoaded ? 'No geo-resolved attacks yet.' : loadingRow('Loading country breakdown...')}
                     </div>
                   )}
                 </div>
@@ -569,7 +590,7 @@ export default function Globe() {
                     })
                   ) : (
                     <div className="text-center py-3 text-xs font-mono text-slate-500">
-                      Awaiting incoming honeypot connection stream...
+                      {hasLoaded ? 'Awaiting incoming honeypot connection stream...' : loadingRow('Connecting to live stream...')}
                     </div>
                   )}
                 </div>
