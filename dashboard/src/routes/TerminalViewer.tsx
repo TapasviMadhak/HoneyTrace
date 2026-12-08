@@ -218,7 +218,7 @@ function SessionList({
                   key={r.id}
                   onClick={() => onSelect(r.id)}
                   className={`w-full rounded-xl border p-3 text-left transition-colors ${
-                    active ? 'border-cyan-400/50 bg-cyan-400/10' : 'border-ink-700 bg-ink-850 hover:border-ink-500'
+                    active ? 'border-brand-400/50 bg-brand-400/10' : 'border-ink-700 bg-ink-850 hover:border-ink-500'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -227,7 +227,7 @@ function SessionList({
                       {fmtAgo(r.first_seen)}
                     </span>
                   </div>
-                  <div className="mt-1.5 truncate rounded-md bg-ink-950/70 px-2 py-1 font-mono text-xs text-emerald-300">
+                  <div className="mt-1.5 truncate rounded-md bg-ink-950/70 px-2 py-1 font-mono text-xs text-signal-300">
                     {n ? `$ ${r.command_list[0]}` : <span className="text-slate-500">no commands typed</span>}
                   </div>
                   <div className="mt-1.5 flex items-center gap-3 text-xs text-slate-500">
@@ -348,23 +348,23 @@ function Player({ id, onBack }: { id: string; onBack: () => void }) {
         {rec?.source_ip && (
           <Link
             to={`/radar?ip=${encodeURIComponent(rec.source_ip)}`}
-            className="text-xs font-medium text-cyan-300 hover:text-cyan-200"
+            className="text-xs font-medium text-brand-300 hover:text-brand-200"
           >
             Look up this IP
           </Link>
         )}
       </div>
 
-      <div className="bg-[#05070a]">
+      <div className="bg-[#0a0a0a]">
         <div className="flex items-center gap-1.5 border-b border-white/5 px-4 py-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-rose-500/70" />
+          <span className="h-2.5 w-2.5 rounded-full bg-hot-500/70" />
           <span className="h-2.5 w-2.5 rounded-full bg-amber-400/70" />
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/70" />
+          <span className="h-2.5 w-2.5 rounded-full bg-signal-400/70" />
           <span className="ml-2 truncate font-mono text-[11px] text-slate-500">decoy shell · nothing here is real</span>
         </div>
         <div
           ref={screenRef}
-          className="h-[52vh] min-h-[280px] overflow-y-auto px-4 py-3 font-mono text-[12.5px] leading-relaxed text-emerald-300 sm:h-[480px] sm:text-[13px]"
+          className="h-[52vh] min-h-[280px] overflow-y-auto px-4 py-3 font-mono text-[12.5px] leading-relaxed text-signal-300 sm:h-[480px] sm:text-[13px]"
         >
           {loading ? (
             <div className="space-y-2">
@@ -379,14 +379,14 @@ function Player({ id, onBack }: { id: string; onBack: () => void }) {
           ) : (
             <pre className="whitespace-pre-wrap break-words">
               {text}
-              {!done && <span className="ml-px inline-block h-4 w-2 translate-y-0.5 animate-pulse bg-emerald-300/80" />}
+              {!done && <span className="ml-px inline-block h-4 w-2 translate-y-0.5 animate-pulse bg-signal-300/80" />}
             </pre>
           )}
         </div>
       </div>
 
       <div className="h-1 bg-ink-800">
-        <div className="h-full bg-gradient-to-r from-honey-400 to-honey-300 transition-[width] duration-150" style={{ width: `${pct}%` }} />
+        <div className="h-full bg-gradient-to-r from-brand-400 to-brand-300 transition-[width] duration-150" style={{ width: `${pct}%` }} />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -436,7 +436,7 @@ function Player({ id, onBack }: { id: string; onBack: () => void }) {
             {rec.command_list.map((c, i) => (
               <code
                 key={i}
-                className="max-w-full truncate rounded-md border border-ink-700 bg-ink-950/70 px-2 py-1 font-mono text-xs text-emerald-300"
+                className="max-w-full truncate rounded-md border border-ink-700 bg-ink-950/70 px-2 py-1 font-mono text-xs text-signal-300"
               >
                 {c}
               </code>
@@ -494,7 +494,7 @@ function CommandLog({
         <ul className="divide-y divide-ink-700/60">
           {filtered.slice(0, shown).map((c) => (
             <li key={c.id} className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
-              <code className="min-w-0 flex-1 break-all font-mono text-[13px] text-emerald-300">
+              <code className="min-w-0 flex-1 break-all font-mono text-[13px] text-signal-300">
                 <span className="select-none text-slate-600">$ </span>
                 {c.command}
               </code>

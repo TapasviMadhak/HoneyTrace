@@ -43,7 +43,7 @@ export function OperatorKeyButton({ className = '' }: { className?: string }) {
         onClick={() => setOpen((o) => !o)}
         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[11px] font-mono font-bold transition-all ${
           has
-            ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/20'
+            ? 'bg-signal-500/10 border-signal-500/40 text-signal-300 hover:bg-signal-500/20'
             : 'bg-amber-500/10 border-amber-500/40 text-amber-300 hover:bg-amber-500/20'
         }`}
         title={has ? 'Operator key saved in this browser' : 'Enter operator key to unlock admin features'}
@@ -85,7 +85,7 @@ export function OperatorKeyButton({ className = '' }: { className?: string }) {
                 saveApiKey('');
                 setOpen(false);
               }}
-              className="text-[11px] font-mono text-slate-500 hover:text-rose-400"
+              className="text-[11px] font-mono text-slate-500 hover:text-hot-400"
             >
               Forget key
             </button>

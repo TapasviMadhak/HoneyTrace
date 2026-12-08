@@ -100,7 +100,7 @@ export default function CapturedAttacks() {
             <a
               href={`${API_BASE_URL}/api/v1/telemetry/wordlist/download`}
               download="honeytrace-attacker-passwords.txt"
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-honey-300 to-honey-500 px-3.5 py-2 text-sm font-semibold text-ink-950 shadow-[0_6px_20px_-6px_rgba(246,180,64,0.55)] hover:from-honey-200 hover:to-honey-400"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-br from-brand-500 via-fuchsia-500 to-hot-500 px-3.5 py-2 text-sm font-semibold text-white shadow-[0_8px_24px_-8px_rgba(97, 83, 226,0.7)] hover:brightness-110"
             >
               <Download className="h-4 w-4" />
               Download password list
@@ -225,7 +225,7 @@ export default function CapturedAttacks() {
                     </span>
                     <div className="min-w-0 flex-1">
                       <code
-                        className="block truncate font-mono text-[13px] text-emerald-300"
+                        className="block truncate font-mono text-[13px] text-signal-300"
                         title={c.command}
                       >
                         {c.command}
@@ -275,7 +275,7 @@ function BarList({ items, icon }: { items: NamedCount[]; icon: ReactNode }) {
             </span>
             <span className="mt-1 block h-1 overflow-hidden rounded-full bg-ink-700">
               <span
-                className="block h-full rounded-full bg-cyan-400/70"
+                className="block h-full rounded-full bg-brand-400/70"
                 style={{ width: `${(it.count / max) * 100}%` }}
               />
             </span>
@@ -311,7 +311,7 @@ function PairList({
             {i + 1}
           </span>
           <span className="min-w-0 flex-1 truncate font-mono text-sm">
-            <span className="text-emerald-300">{p.username}</span>
+            <span className="text-signal-300">{p.username}</span>
             <span className="text-slate-600"> / </span>
             <span className="text-amber-200">{p.password || "(empty)"}</span>
           </span>
@@ -360,7 +360,7 @@ function FullWordlist({ total }: { total?: number }) {
   return (
     <Panel
       title="Is my password on the list?"
-      icon={<ListOrdered className="h-4 w-4 text-cyan-300" />}
+      icon={<ListOrdered className="h-4 w-4 text-brand-300" />}
       subtitle={`Every distinct password attackers have tried here${total ? ` (${fmtNum(total)})` : ""}`}
       action={
         open && words ? (
@@ -373,7 +373,7 @@ function FullWordlist({ total }: { total?: number }) {
             }}
           >
             {copied ? (
-              <Check className="h-4 w-4 text-emerald-300" />
+              <Check className="h-4 w-4 text-signal-300" />
             ) : (
               <Copy className="h-4 w-4" />
             )}
@@ -406,7 +406,7 @@ function FullWordlist({ total }: { total?: number }) {
           />
           {q && (
             <p
-              className={`text-sm ${filtered.some((w) => w === q.trim()) ? "text-rose-300" : "text-emerald-300"}`}
+              className={`text-sm ${filtered.some((w) => w === q.trim()) ? "text-hot-300" : "text-signal-300"}`}
             >
               {filtered.some((w) => w === q.trim())
                 ? "Bots have tried this exact password here. Don’t use it."

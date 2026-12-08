@@ -126,7 +126,7 @@ export default function Breaches() {
                 type="checkbox"
                 checked={onlyActive}
                 onChange={(e) => setOnlyActive(e.target.checked)}
-                className="h-4 w-4 rounded border-ink-500 bg-ink-800 accent-cyan-400"
+                className="h-4 w-4 rounded border-ink-500 bg-ink-800 accent-brand-400"
               />
               Only ones that ran commands
             </label>
@@ -169,7 +169,7 @@ export default function Breaches() {
 function BreachCard({ s }: { s: BreachSession }) {
   const place = [s.city, s.country_code].filter(Boolean).join(', ');
   return (
-    <article className="flex flex-col rounded-2xl border border-ink-700 bg-ink-900/80 p-4 transition-colors hover:border-rose-500/40">
+    <article className="flex flex-col rounded-2xl border border-ink-700 bg-ink-900/80 p-4 transition-colors hover:border-hot-500/40">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -184,9 +184,9 @@ function BreachCard({ s }: { s: BreachSession }) {
       </div>
 
       <div className="mt-4 flex items-center gap-2 rounded-xl border border-ink-700 bg-ink-950/60 px-3 py-2 font-mono text-[13px]">
-        <KeyRound className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+        <KeyRound className="h-3.5 w-3.5 shrink-0 text-hot-400" />
         <span className="truncate text-slate-300">
-          <span className="text-emerald-300">{s.username || '?'}</span>
+          <span className="text-signal-300">{s.username || '?'}</span>
           <span className="text-slate-600"> / </span>
           <span className="text-amber-200">{s.password || '(empty)'}</span>
         </span>
@@ -213,7 +213,7 @@ function BreachCard({ s }: { s: BreachSession }) {
         {s.command_count > 0 ? <Badge tone="amber">Ran commands</Badge> : <Badge>Looked and left</Badge>}
         <Link
           to={`/terminal?session=${encodeURIComponent(s.session_id)}`}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-cyan-300 hover:text-cyan-200"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-300 hover:text-brand-200"
         >
           <PlayCircle className="h-4 w-4" />
           Watch replay

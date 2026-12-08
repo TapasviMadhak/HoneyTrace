@@ -85,7 +85,7 @@ export function PageHeader({
     <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0 space-y-1.5">
         {eyebrow && (
-          <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.14em] text-honey-300">
+          <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.14em] text-brand-300">
             {icon}
             <span>{eyebrow}</span>
           </div>
@@ -116,12 +116,12 @@ export function Panel({
   icon?: ReactNode;
 }) {
   return (
-    <section className={`rounded-2xl border border-white/[0.06] bg-ink-900/70 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04),0_10px_30px_-15px_rgba(0,0,0,0.8)] backdrop-blur-md ${className}`}>
+    <section className={`glass rounded-2xl ${className}`}>
       {(title || action) && (
-        <div className="flex items-start justify-between gap-3 border-b border-ink-700/70 px-4 py-3 sm:px-5">
+        <div className="flex items-start justify-between gap-3 border-b border-white/[0.06] px-4 py-3 sm:px-5">
           <div className="min-w-0">
             {title && (
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+              <h2 className="flex items-center gap-2 font-display text-sm font-semibold tracking-wide text-slate-100">
                 {icon}
                 <span className="truncate">{title}</span>
               </h2>
@@ -139,19 +139,19 @@ export function Panel({
 type Tone = 'default' | 'cyan' | 'red' | 'amber' | 'green' | 'violet';
 const toneText: Record<Tone, string> = {
   default: 'text-white',
-  cyan: 'text-cyan-300',
-  red: 'text-rose-400',
+  cyan: 'text-brand-300',
+  red: 'text-hot-400',
   amber: 'text-amber-300',
-  green: 'text-emerald-300',
-  violet: 'text-violet-300',
+  green: 'text-signal-300',
+  violet: 'text-fuchsia-300',
 };
 const toneIcon: Record<Tone, string> = {
   default: 'bg-ink-700 text-slate-300',
-  cyan: 'bg-cyan-400/10 text-cyan-300',
-  red: 'bg-rose-500/10 text-rose-400',
+  cyan: 'bg-brand-400/10 text-brand-300',
+  red: 'bg-hot-500/10 text-hot-400',
   amber: 'bg-amber-400/10 text-amber-300',
-  green: 'bg-emerald-400/10 text-emerald-300',
-  violet: 'bg-violet-400/10 text-violet-300',
+  green: 'bg-signal-400/10 text-signal-300',
+  violet: 'bg-fuchsia-400/10 text-fuchsia-300',
 };
 
 export function Stat({
@@ -170,15 +170,15 @@ export function Stat({
   loading?: boolean;
 }) {
   return (
-    <div className="group relative overflow-hidden rounded-2xl border border-white/[0.06] bg-ink-900/70 px-4 py-3 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] backdrop-blur-md transition-colors hover:border-white/10">
-      <div className="flex items-center justify-between gap-2">
+    <div className="glass group relative overflow-hidden rounded-2xl px-4 py-3 transition-transform duration-300 hover:-translate-y-0.5">
+      <div className="relative flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-slate-400">{label}</span>
         {icon && <span className={`rounded-lg p-1.5 ${toneIcon[tone]}`}>{icon}</span>}
       </div>
-      <div className={`mt-1 font-mono text-xl font-semibold sm:text-2xl tabular-nums tracking-tight ${toneText[tone]}`}>
+      <div className={`relative mt-1 font-display text-2xl font-semibold tabular-nums tracking-tight sm:text-[1.7rem] ${toneText[tone]}`}>
         {loading ? <Skeleton className="h-7 w-20" /> : value}
       </div>
-      {hint && <div className="mt-1 text-xs text-slate-500">{hint}</div>}
+      {hint && <div className="relative mt-1 text-xs text-slate-500">{hint}</div>}
     </div>
   );
 }
@@ -209,10 +209,10 @@ export function Button({
   className?: string;
 }) {
   const styles = {
-    primary: 'bg-gradient-to-b from-honey-300 to-honey-500 text-ink-950 font-semibold shadow-[0_6px_20px_-6px_rgba(246,180,64,0.55)] hover:from-honey-200 hover:to-honey-400',
-    secondary: 'border border-ink-600 bg-ink-800 text-slate-200 hover:border-ink-500 hover:bg-ink-700',
+    primary: 'bg-gradient-to-br from-brand-500 via-fuchsia-500 to-hot-500 text-white font-semibold shadow-[0_8px_24px_-8px_rgba(97, 83, 226,0.7)] hover:brightness-110',
+    secondary: 'border border-white/10 bg-white/[0.04] text-slate-200 hover:border-brand-400/40 hover:bg-white/[0.08]',
     ghost: 'text-slate-400 hover:bg-ink-800 hover:text-white',
-    danger: 'border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20',
+    danger: 'border border-hot-500/40 bg-hot-500/10 text-hot-300 hover:bg-hot-500/20',
   }[variant];
   return (
     <button
@@ -247,7 +247,7 @@ export function SearchInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-xl border border-ink-600 bg-ink-850 py-2.5 pl-9 pr-9 text-sm text-slate-200 placeholder:text-slate-500 focus:border-honey-400/60 focus:outline-none"
+        className="w-full rounded-xl border border-ink-600 bg-ink-850 py-2.5 pl-9 pr-9 text-sm text-slate-200 placeholder:text-slate-500 focus:border-brand-400/60 focus:outline-none"
       />
       {value && (
         <button
@@ -274,7 +274,7 @@ export function Tabs<T extends string>({
 }) {
   return (
     <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0" role="tablist">
-      <div className="inline-flex min-w-full gap-1 rounded-xl border border-ink-700 bg-ink-900 p-1 sm:min-w-0">
+      <div className="inline-flex min-w-full gap-1 rounded-xl border border-white/[0.07] bg-ink-900/70 p-1 backdrop-blur sm:min-w-0">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -282,7 +282,7 @@ export function Tabs<T extends string>({
             aria-selected={value === t.id}
             onClick={() => onChange(t.id)}
             className={`flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors sm:flex-none ${
-              value === t.id ? 'bg-ink-700 text-white shadow-[inset_0_-2px_0_0_#f6b440]' : 'text-slate-400 hover:text-slate-200'
+              value === t.id ? 'bg-white/[0.08] text-white shadow-[inset_0_-2px_0_0_#8baefa]' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
             {t.icon}
@@ -346,11 +346,11 @@ export function ErrorNotice({ children, onRetry }: { children: ReactNode; onRetr
 export function Badge({ children, tone = 'default' }: { children: ReactNode; tone?: Tone }) {
   const s: Record<Tone, string> = {
     default: 'border-ink-600 bg-ink-800 text-slate-300',
-    cyan: 'border-cyan-400/30 bg-cyan-400/10 text-cyan-300',
-    red: 'border-rose-500/30 bg-rose-500/10 text-rose-300',
+    cyan: 'border-brand-400/30 bg-brand-400/10 text-brand-300',
+    red: 'border-hot-500/30 bg-hot-500/10 text-hot-300',
     amber: 'border-amber-400/30 bg-amber-400/10 text-amber-200',
-    green: 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300',
-    violet: 'border-violet-400/30 bg-violet-400/10 text-violet-300',
+    green: 'border-signal-400/30 bg-signal-400/10 text-signal-300',
+    violet: 'border-fuchsia-400/30 bg-fuchsia-400/10 text-fuchsia-300',
   };
   return (
     <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${s[tone]}`}>
@@ -360,7 +360,7 @@ export function Badge({ children, tone = 'default' }: { children: ReactNode; ton
 }
 
 export function LiveDot({ tone = 'green' }: { tone?: 'green' | 'red' | 'gray' }) {
-  const c = tone === 'green' ? 'bg-emerald-400' : tone === 'red' ? 'bg-rose-500' : 'bg-slate-500';
+  const c = tone === 'green' ? 'bg-signal-400' : tone === 'red' ? 'bg-hot-500' : 'bg-slate-500';
   return (
     <span className="relative inline-flex h-2 w-2">
       {tone === 'green' && <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-60 ${c}`} />}
