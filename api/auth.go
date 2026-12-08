@@ -69,11 +69,6 @@ func ExtractAPIKey(r *http.Request) string {
 		return authHeader
 	}
 
-	// 3. Check query param ?api_key=... (primarily for SSE / EventSource connections)
-	if qKey := strings.TrimSpace(r.URL.Query().Get("api_key")); qKey != "" {
-		return qKey
-	}
-
 	return ""
 }
 
@@ -213,30 +208,30 @@ func NewIPRateLimiter(requestsPerMinute int, burstCapacity int) *IPRateLimiter {
 var (
 	GeneralRateLimiter = NewIPRateLimiter(120, 30) // 120 req/min for general telemetry
 	AIRateLimiter      = NewIPRateLimiter(15, 5)   // 15 req/min for expensive AI queries
+	IntelRateLimiter   = NewIPRateLimiter(60, 25)  // 60 req/min for AbuseIPDB / GreyNoise lookups (quota-limited)
 )
 
-// getClientIP extracts real client IP, prioritizing X-Real-IP set securely by reverse proxy
+// getClientIP extracts the real client IP. Proxy headers are only honoured when
+// the request comes from the local reverse proxy; otherwise RemoteAddr is used.
 func getClientIP(r *http.Request) string {
-	if realIP := r.Header.Get("X-Real-IP"); realIP != "" {
-		clean := strings.TrimSpace(realIP)
-		if clean != "" {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	if !isTrustedProxy(r.RemoteAddr) {
+		return host
+	}
+	if realIP := strings.TrimSpace(r.Header.Get("X-Real-IP")); realIP != "" && net.ParseIP(realIP) != nil {
+		return realIP
+	}
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		// Rightmost entry is the one appended by our own proxy.
+		parts := strings.Split(xff, ",")
+		if clean := strings.TrimSpace(parts[len(parts)-1]); net.ParseIP(clean) != nil {
 			return clean
 		}
 	}
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		parts := strings.Split(xff, ",")
-		if len(parts) > 0 {
-			clean := strings.TrimSpace(parts[0])
-			if clean != "" {
-				return clean
-			}
-		}
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err == nil {
-		return host
-	}
-	return r.RemoteAddr
+	return host
 }
 
 // Allow checks if the client IP is within rate limits

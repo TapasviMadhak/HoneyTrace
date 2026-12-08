@@ -71,8 +71,12 @@ func main() {
 
 	server := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           corsMiddleware(mux),
+		Handler:           securityHeaders(corsMiddleware(mux)),
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    64 << 10,
+		// No WriteTimeout: /api/v1/telemetry/live is a long-lived SSE stream.
 	}
 
 	log.Printf("honeytrace api listening on %s (database: %s, cowrie log: %s)", cfg.Addr, cfg.DBPath, cfg.CowrieLogPath)

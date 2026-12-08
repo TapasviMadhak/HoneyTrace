@@ -13,11 +13,34 @@ interface ReputationData {
   country_code?: string;
   is_whitelisted?: boolean;
   last_reported_at?: string;
+  /** Set when the lookup failed or no intel feed is configured. Never show a made-up score. */
+  unavailable?: boolean;
 }
 
 // Global in-memory cache to prevent redundant HTTP requests across table rows
 const reputationCache: Record<string, ReputationData | undefined> = {};
 const pendingRequests: Record<string, Promise<ReputationData> | undefined> = {};
+
+// Tables can render hundreds of badges; run lookups a few at a time so the
+// API's per-IP rate limit isn't blown in one burst.
+const MAX_CONCURRENT = 3;
+let active = 0;
+const queue: Array<() => void> = [];
+function schedule<T>(task: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const run = () => {
+      active++;
+      task()
+        .then(resolve, reject)
+        .finally(() => {
+          active--;
+          queue.shift()?.();
+        });
+    };
+    if (active < MAX_CONCURRENT) run();
+    else queue.push(run);
+  });
+}
 
 export async function fetchReputation(ip: string): Promise<ReputationData> {
   if (!ip) {
@@ -35,7 +58,7 @@ export async function fetchReputation(ip: string): Promise<ReputationData> {
   }
 
   const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
-  const promise = secureFetch(`${API_BASE}/api/v1/telemetry/ip-intel?ip=${encodeURIComponent(ip)}`)
+  const promise = schedule(() => secureFetch(`${API_BASE}/api/v1/telemetry/ip-intel?ip=${encodeURIComponent(ip)}`))
     .then((res) => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
@@ -46,15 +69,8 @@ export async function fetchReputation(ip: string): Promise<ReputationData> {
       return data;
     })
     .catch(() => {
-      const fallback: ReputationData = {
-        ip,
-        score: 85,
-        total_reports: 34,
-        num_distinct_users: 12,
-        isp: 'Scanning Host',
-        usage_type: 'Data Center/Hosting',
-      };
-      reputationCache[ip] = fallback;
+      // Don't cache failures (e.g. a 429): a later render can retry.
+      const fallback: ReputationData = { ip, score: 0, unavailable: true };
       delete pendingRequests[ip];
       return fallback;
     });
@@ -118,6 +134,18 @@ export const AbuseBadge: React.FC<AbuseBadgeProps> = ({ ip, className = '', show
       <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono border border-slate-700 bg-slate-800/60 text-slate-400 ${className}`}>
         <Activity className="w-2.5 h-2.5 animate-spin text-[#00f0ff]" />
         <span>Intel...</span>
+      </span>
+    );
+  }
+
+  if (rep?.unavailable) {
+    return (
+      <span
+        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono border border-slate-700 bg-slate-800/60 text-slate-500 ${className}`}
+        title="Reputation lookup unavailable right now"
+      >
+        <ShieldAlert className="w-2.5 h-2.5" />
+        <span>Intel N/A</span>
       </span>
     );
   }

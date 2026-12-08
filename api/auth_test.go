@@ -21,10 +21,10 @@ func TestAuth_ExtractAPIKey(t *testing.T) {
 		t.Errorf("Expected bearer-key-456, got %q", key)
 	}
 
-	// Test Query Param
+	// Query param is no longer accepted (keys in URLs leak into logs/history)
 	req3 := httptest.NewRequest("GET", "/api/v1/test?api_key=query-key-789", nil)
-	if key := ExtractAPIKey(req3); key != "query-key-789" {
-		t.Errorf("Expected query-key-789, got %q", key)
+	if key := ExtractAPIKey(req3); key != "" {
+		t.Errorf("Expected query param key to be ignored, got %q", key)
 	}
 
 	// Test Empty
