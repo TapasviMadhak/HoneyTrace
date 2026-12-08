@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AttackArc, ThreatMarker } from '../components/CyberGlobe';
+import { hasApiKey, secureFetch } from '../api/client';
 
 export interface CountryStat {
   country_code: string;
@@ -91,6 +92,8 @@ export function useTelemetry() {
 
   const fetchTelemetry = useCallback((forceRefresh = false) => {
     setIsRefreshing(true);
+    // /telemetry/sync recomputes server caches and is operator-only; visitors just re-read stats.
+    if (forceRefresh && !hasApiKey()) forceRefresh = false;
     const endpoint = forceRefresh
       ? `${API_BASE_URL}/api/v1/telemetry/sync`
       : `${API_BASE_URL}/api/v1/telemetry/stats`;
@@ -108,7 +111,7 @@ export function useTelemetry() {
       fetch(endpoint, requestOptions)
         .then((res) => (res.ok ? res.json() : null))
         .catch(() => null),
-      fetch(`${API_BASE_URL}/api/v1/telemetry/globe`, { cache: 'no-store' })
+      secureFetch(`${API_BASE_URL}/api/v1/telemetry/globe`, { cache: 'no-store' })
         .then((res) => (res.ok ? res.json() : null))
         .catch(() => null),
     ])

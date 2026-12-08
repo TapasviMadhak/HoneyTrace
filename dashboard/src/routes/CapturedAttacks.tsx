@@ -14,6 +14,7 @@ import {
   FileText,
 } from 'lucide-react';
 import AbuseBadge from '../components/AbuseBadge';
+import { secureFetch } from '../api/client';
 
 interface WordlistSummary {
   total_unique_passwords: number;
@@ -61,13 +62,13 @@ export default function CapturedAttacks() {
   const fetchData = () => {
     setIsLoading(true);
     Promise.all([
-      fetch(`${API_BASE_URL}/api/v1/telemetry/wordlist/summary`)
+      secureFetch(`${API_BASE_URL}/api/v1/telemetry/wordlist/summary`)
         .then((res) => (res.ok ? res.json() : null))
         .catch(() => null),
-      fetch(`${API_BASE_URL}/api/v1/telemetry/commands`)
+      secureFetch(`${API_BASE_URL}/api/v1/telemetry/commands`)
         .then((res) => (res.ok ? res.json() : null))
         .catch(() => null),
-      fetch(`${API_BASE_URL}/api/v1/telemetry/payloads`)
+      secureFetch(`${API_BASE_URL}/api/v1/telemetry/payloads`)
         .then((res) => (res.ok ? res.json() : null))
         .catch(() => null),
     ])
@@ -94,7 +95,7 @@ export default function CapturedAttacks() {
   const openWordlistModal = () => {
     setIsModalOpen(true);
     if (fullWordlist.length === 0) {
-      fetch(`${API_BASE_URL}/api/v1/telemetry/wordlist/download`)
+      secureFetch(`${API_BASE_URL}/api/v1/telemetry/wordlist/download`)
         .then((res) => (res.ok ? res.text() : ''))
         .then((text) => {
           const lines = text

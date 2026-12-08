@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ShieldAlert, AlertOctagon, Clock, Terminal, Globe, KeyRound, RefreshCw, CheckCircle2 } from 'lucide-react';
 import AbuseBadge from '../components/AbuseBadge';
+import { secureFetch } from '../api/client';
 
 interface BreachSession {
   session_id: string;
@@ -34,7 +35,7 @@ export default function Breaches() {
 
   const fetchBreaches = () => {
     setLoading(true);
-    fetch(`${API_BASE_URL}/api/v1/telemetry/breaches`)
+    secureFetch(`${API_BASE_URL}/api/v1/telemetry/breaches`)
       .then((res) => (res.ok ? res.json() : null))
       .then((resData: BreachesData | null) => {
         if (resData) {

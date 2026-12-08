@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -12,9 +13,12 @@ import (
 
 // AuthConfig holds API security keys and authorization rules
 type AuthConfig struct {
-	MasterAPIKey    string
-	DashboardKey    string
-	RequireAuthAll  bool
+	MasterAPIKey   string
+	DashboardKey   string
+	RequireAuthAll bool
+	// DevMode allows master-only routes when no HONEYTRACE_API_KEY is set.
+	// Only for local development; production must set a key.
+	DevMode bool
 }
 
 // GlobalAuth holds the active authentication configuration
@@ -26,6 +30,7 @@ func NewAuthConfig() *AuthConfig {
 		MasterAPIKey:   strings.TrimSpace(os.Getenv("HONEYTRACE_API_KEY")),
 		DashboardKey:   strings.TrimSpace(os.Getenv("HONEYTRACE_DASHBOARD_KEY")),
 		RequireAuthAll: strings.ToLower(strings.TrimSpace(os.Getenv("HONEYTRACE_REQUIRE_AUTH_ALL"))) == "true",
+		DevMode:        strings.ToLower(strings.TrimSpace(os.Getenv("HONEYTRACE_DEV_MODE"))) == "true",
 	}
 }
 
@@ -34,6 +39,19 @@ func (a *AuthConfig) Reload() {
 	a.MasterAPIKey = strings.TrimSpace(os.Getenv("HONEYTRACE_API_KEY"))
 	a.DashboardKey = strings.TrimSpace(os.Getenv("HONEYTRACE_DASHBOARD_KEY"))
 	a.RequireAuthAll = strings.ToLower(strings.TrimSpace(os.Getenv("HONEYTRACE_REQUIRE_AUTH_ALL"))) == "true"
+	a.DevMode = strings.ToLower(strings.TrimSpace(os.Getenv("HONEYTRACE_DEV_MODE"))) == "true"
+}
+
+// MasterConfigured reports whether privileged routes can be used at all.
+func (a *AuthConfig) MasterConfigured() bool {
+	return a.MasterAPIKey != "" || a.DevMode
+}
+
+func keysEqual(provided, expected string) bool {
+	if provided == "" || expected == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(provided), []byte(expected)) == 1
 }
 
 // ExtractAPIKey extracts the authentication key from Headers or Query Parameters
@@ -61,8 +79,12 @@ func ExtractAPIKey(r *http.Request) string {
 
 // IsAuthorized checks if the given request provides a valid master or dashboard key
 func (a *AuthConfig) IsAuthorized(r *http.Request, requireMaster bool) bool {
-	// If no master key is configured on the server, allow in dev mode
+	// No master key configured: fail closed for privileged routes unless
+	// HONEYTRACE_DEV_MODE=true. General routes stay open (nothing to check against).
 	if a.MasterAPIKey == "" {
+		if requireMaster {
+			return a.DevMode
+		}
 		return true
 	}
 
@@ -72,12 +94,12 @@ func (a *AuthConfig) IsAuthorized(r *http.Request, requireMaster bool) bool {
 	}
 
 	// Master key always grants full access
-	if providedKey == a.MasterAPIKey {
+	if keysEqual(providedKey, a.MasterAPIKey) {
 		return true
 	}
 
 	// Dashboard key grants access if master is not strictly required
-	if !requireMaster && a.DashboardKey != "" && providedKey == a.DashboardKey {
+	if !requireMaster && keysEqual(providedKey, a.DashboardKey) {
 		return true
 	}
 
@@ -93,6 +115,16 @@ func RequireMasterAuth(next http.HandlerFunc) http.HandlerFunc {
 
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+
+		if !GlobalAuth.MasterConfigured() {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"error":   "AdminDisabled",
+				"message": "Admin features are disabled: HONEYTRACE_API_KEY is not configured on the server.",
+			})
 			return
 		}
 

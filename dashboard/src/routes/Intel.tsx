@@ -16,7 +16,8 @@ import {
   Check,
 } from 'lucide-react';
 import CyberMarkdown from '../components/CyberMarkdown';
-import { getAuthHeaders } from '../api/client';
+import { getAuthHeaders, isAuthFailure, secureFetch } from '../api/client';
+import { LockedNotice, OperatorKeyButton } from '../components/OperatorKey';
 
 interface EventItem {
   id: string;
@@ -63,6 +64,8 @@ export default function Intel() {
   const [reportUpdated, setReportUpdated] = useState<string>('');
   const [isReportLoading, setIsReportLoading] = useState(false);
   const [copiedReport, setCopiedReport] = useState(false);
+  // Set when the server refuses an AI action because the operator key is missing.
+  const [aiLocked, setAiLocked] = useState(false);
 
   // Playbook States
   const [playbook, setPlaybook] = useState<PlaybookData | null>(null);
@@ -107,11 +110,14 @@ export default function Intel() {
   // 1. Fetch cached or fresh AI summary
   const fetchExecutiveReport = (force = false) => {
     setIsReportLoading(true);
-    fetch(`${API_BASE_URL}/api/v1/ai/summary${force ? '?force=true' : ''}`, {
+    secureFetch(`${API_BASE_URL}/api/v1/ai/summary${force ? '?force=true' : ''}`, {
       method: 'POST',
       headers: { ...getAuthHeaders() },
     })
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        if (isAuthFailure(res)) setAiLocked(true);
+        return res.ok ? res.json() : null;
+      })
       .then((data: { report: string; updated_at: string; cached: boolean } | null) => {
         if (data && data.report) {
           setReport(data.report);
@@ -124,7 +130,7 @@ export default function Intel() {
 
   // 2. Fetch Playbook rules
   const fetchPlaybook = () => {
-    fetch(`${API_BASE_URL}/api/v1/ai/playbook`, {
+    secureFetch(`${API_BASE_URL}/api/v1/ai/playbook`, {
       headers: { ...getAuthHeaders() },
     })
       .then((res) => (res.ok ? res.json() : null))
@@ -136,7 +142,7 @@ export default function Intel() {
 
   // 3. Fetch Raw Events for Forensics
   const fetchEvents = () => {
-    fetch(`${API_BASE_URL}/api/v1/events`)
+    secureFetch(`${API_BASE_URL}/api/v1/events`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { items: EventItem[] } | null) => {
         if (data && Array.isArray(data.items)) {
@@ -161,7 +167,7 @@ export default function Intel() {
   // Handle Event Triage with AI
   const handleTriageEvent = (ev: EventItem) => {
     setTriagingEventId(ev.id);
-    fetch(`${API_BASE_URL}/api/v1/ai/triage`, {
+    secureFetch(`${API_BASE_URL}/api/v1/ai/triage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
       body: JSON.stringify({
@@ -173,7 +179,10 @@ export default function Intel() {
         raw_json: ev.raw_json,
       }),
     })
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        if (isAuthFailure(res)) setAiLocked(true);
+        return res.ok ? res.json() : null;
+      })
       .then((data: { triage: string } | null) => {
         if (data && data.triage) {
           setTriageNotes((prev) => ({ ...prev, [ev.id]: data.triage }));
@@ -204,7 +213,8 @@ export default function Intel() {
       content: m.content,
     }));
 
-    fetch(`${API_BASE_URL}/api/v1/ai/chat`, {
+    let chatLocked = false;
+    secureFetch(`${API_BASE_URL}/api/v1/ai/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
       body: JSON.stringify({
@@ -212,9 +222,28 @@ export default function Intel() {
         history: historyPayload,
       }),
     })
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        if (isAuthFailure(res)) {
+          chatLocked = true;
+          setAiLocked(true);
+        }
+        return res.ok ? res.json() : null;
+      })
       .then((data: { response: string } | null) => {
-        if (data && data.response) {
+        if (!data) {
+          setChatMessages((prev) => [
+            ...prev,
+            {
+              role: 'assistant',
+              content: chatLocked
+                ? '🔒 The AI analyst is operator-only. Use **Unlock** at the top of this page to enter the operator key.'
+                : '⚠️ The AI analyst did not return a response. Try again in a moment.',
+              timestamp: new Date().toLocaleTimeString(),
+            },
+          ]);
+          return;
+        }
+        if (data.response) {
           setChatMessages((prev) => [
             ...prev,
             {
@@ -277,6 +306,9 @@ export default function Intel() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12 font-mono">
+      {aiLocked && (
+        <LockedNotice message="Generating briefings, triage and AI chat are operator-only. The cached briefing and playbooks stay public." />
+      )}
       {/* Top Banner */}
       <div className="hud-card p-6 sm:p-8 border-l-4 border-l-[#00f0ff] relative overflow-hidden">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
@@ -302,6 +334,7 @@ export default function Intel() {
 
           {/* Quick Action Buttons */}
           <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+            <OperatorKeyButton />
             <button
               onClick={() => fetchExecutiveReport(true)}
               disabled={isReportLoading}

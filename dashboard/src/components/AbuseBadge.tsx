@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldAlert, ShieldCheck, AlertTriangle, ExternalLink, Activity, Globe, Server } from 'lucide-react';
+import { secureFetch } from '../api/client';
 
 interface ReputationData {
   ip: string;
@@ -34,7 +35,7 @@ export async function fetchReputation(ip: string): Promise<ReputationData> {
   }
 
   const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
-  const promise = fetch(`${API_BASE}/api/v1/telemetry/ip-intel?ip=${encodeURIComponent(ip)}`)
+  const promise = secureFetch(`${API_BASE}/api/v1/telemetry/ip-intel?ip=${encodeURIComponent(ip)}`)
     .then((res) => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();

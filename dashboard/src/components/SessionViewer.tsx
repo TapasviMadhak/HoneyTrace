@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Terminal, Clock, ShieldCheck, AlertTriangle } from 'lucide-react';
+import { secureFetch } from '../api/client';
 
 interface SessionItem {
   id: string;
@@ -30,7 +31,7 @@ export default function SessionViewer() {
   const [sessions, setSessions] = useState<SessionItem[]>(DEFAULT_SESSIONS);
 
   useEffect(() => {
-    fetch(`${API_BASE_URL}/api/v1/sessions`)
+    secureFetch(`${API_BASE_URL}/api/v1/sessions`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { items: SessionItem[] } | null) => {
         if (data && data.items && data.items.length > 0) {

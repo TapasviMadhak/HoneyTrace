@@ -13,7 +13,8 @@ import {
   Clock,
   Sparkles,
 } from 'lucide-react';
-import { getAuthHeaders } from '../api/client';
+import { getAuthHeaders, isAuthFailure, secureFetch } from '../api/client';
+import { LockedNotice, useHasApiKey } from '../components/OperatorKey';
 
 interface CommandItem {
   id: string;
@@ -55,6 +56,8 @@ export default function TerminalViewer() {
   const [terminalOutput, setTerminalOutput] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [replayLocked, setReplayLocked] = useState(false);
+  const hasKey = useHasApiKey();
 
   const terminalEndRef = useRef<HTMLDivElement>(null);
   const playTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -63,10 +66,10 @@ export default function TerminalViewer() {
   const fetchAllData = () => {
     setIsLoading(true);
     Promise.all([
-      fetch(`${API_BASE_URL}/api/v1/telemetry/sessions/recordings`, { headers: { ...getAuthHeaders() } })
+      secureFetch(`${API_BASE_URL}/api/v1/telemetry/sessions/recordings`, { headers: { ...getAuthHeaders() } })
         .then((res) => (res.ok ? res.json() : null))
         .catch(() => null),
-      fetch(`${API_BASE_URL}/api/v1/telemetry/commands`, { headers: { ...getAuthHeaders() } })
+      secureFetch(`${API_BASE_URL}/api/v1/telemetry/commands`, { headers: { ...getAuthHeaders() } })
         .then((res) => (res.ok ? res.json() : null))
         .catch(() => null),
     ])
@@ -98,10 +101,13 @@ export default function TerminalViewer() {
     setCurrentFrameIdx(0);
     setTerminalOutput('');
 
-    fetch(`${API_BASE_URL}/api/v1/telemetry/sessions/replay?id=${selectedSessionId}`, {
+    secureFetch(`${API_BASE_URL}/api/v1/telemetry/sessions/replay?id=${selectedSessionId}`, {
       headers: { ...getAuthHeaders() },
     })
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        setReplayLocked(isAuthFailure(res));
+        return res.ok ? res.json() : null;
+      })
       .then((data: SessionRecording | null) => {
         if (data) {
           setActiveReplay(data);
@@ -113,7 +119,7 @@ export default function TerminalViewer() {
         }
       })
       .catch((err) => console.warn('Error loading session replay:', err));
-  }, [selectedSessionId]);
+  }, [selectedSessionId, hasKey]);
 
   // 3. Playback Frame Ticker Loop
   useEffect(() => {
@@ -179,6 +185,9 @@ export default function TerminalViewer() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
+      {replayLocked && (
+        <LockedNotice message="Session replay is operator-only. Enter the key to watch recorded attacker sessions." />
+      )}
       {/* Top Banner */}
       <div className="hud-card p-6 border-l-4 border-l-[#00ff9d]">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">

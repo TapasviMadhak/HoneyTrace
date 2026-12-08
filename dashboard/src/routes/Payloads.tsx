@@ -15,6 +15,8 @@ import {
   FileText,
   AlertTriangle,
 } from 'lucide-react';
+import { downloadWithAuth, secureFetch } from '../api/client';
+import { LockedNotice } from '../components/OperatorKey';
 
 interface PayloadItem {
   id: string;
@@ -46,11 +48,8 @@ interface PayloadInspection {
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
-const getDownloadUrl = (sha: string) => {
-  const storedKey = typeof window !== 'undefined' ? localStorage.getItem('honeytrace_api_key') : '';
-  const base = `${API_BASE_URL}/api/v1/telemetry/payloads/download?sha256=${encodeURIComponent(sha)}`;
-  return storedKey ? `${base}&api_key=${encodeURIComponent(storedKey)}` : base;
-};
+const getDownloadUrl = (sha: string) =>
+  `${API_BASE_URL}/api/v1/telemetry/payloads/download?sha256=${encodeURIComponent(sha)}`;
 
 export default function Payloads() {
   const [payloads, setPayloads] = useState<PayloadItem[]>([]);
@@ -62,10 +61,17 @@ export default function Payloads() {
   const [inspectLoading, setInspectLoading] = useState(false);
   const [inspectTab, setInspectTab] = useState<'hex' | 'iocs' | 'script'>('hex');
   const [iocSearch, setIocSearch] = useState('');
+  const [downloadLocked, setDownloadLocked] = useState(false);
+
+  // Raw malware downloads are operator-only; the key goes in a header, never the URL.
+  const handleDownload = async (sha: string) => {
+    const result = await downloadWithAuth(getDownloadUrl(sha), `malware-${sha.slice(0, 8)}.bin`);
+    setDownloadLocked(result === 'auth');
+  };
 
   const fetchPayloads = () => {
     setLoading(true);
-    fetch(`${API_BASE_URL}/api/v1/telemetry/payloads`)
+    secureFetch(`${API_BASE_URL}/api/v1/telemetry/payloads`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { items: PayloadItem[] } | null) => {
         if (data && Array.isArray(data.items)) {
@@ -94,7 +100,7 @@ export default function Payloads() {
     setInspectData(null);
     setInspectTab('hex');
 
-    fetch(`${API_BASE_URL}/api/v1/telemetry/payloads/inspect?id=${p.id || p.sha256}`)
+    secureFetch(`${API_BASE_URL}/api/v1/telemetry/payloads/inspect?id=${p.id || p.sha256}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: PayloadInspection | null) => {
         if (data) {
@@ -134,6 +140,9 @@ export default function Payloads() {
 
   return (
     <div className="space-y-6 w-full max-w-7xl mx-auto pb-12">
+      {downloadLocked && (
+        <LockedNotice message="Downloading captured malware requires the operator key." />
+      )}
       {/* Top Banner */}
       <div className="hud-card p-6 sm:p-8 border-l-4 border-l-purple-500">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
@@ -294,14 +303,14 @@ export default function Payloads() {
                         </button>
 
                         {p.sha256 && (
-                          <a
-                            href={getDownloadUrl(p.sha256)}
-                            download={`malware-${p.sha256.slice(0, 8)}.bin`}
+                          <button
+                            type="button"
+                            onClick={() => handleDownload(p.sha256!)}
                             className="p-1.5 rounded-lg bg-[#06080d] hover:bg-[#1e2638] border border-[#1e2638] text-slate-400 hover:text-white transition-all"
                             title="Download Raw Quarantined Binary"
                           >
                             <Download className="w-3.5 h-3.5" />
-                          </a>
+                          </button>
                         )}
                       </div>
                     </td>
@@ -494,14 +503,14 @@ export default function Payloads() {
             <div className="p-3.5 bg-[#0d1117] border-t border-[#1e2638] flex items-center justify-between font-mono text-xs text-slate-400">
               <span className="text-[11px]">HoneyTrace Quarantined Sandbox Storage</span>
               {inspectData?.sha256 && (
-                <a
-                  href={getDownloadUrl(inspectData.sha256)}
-                  download={`malware-${inspectData.sha256.slice(0, 8)}.bin`}
+                <button
+                  type="button"
+                  onClick={() => handleDownload(inspectData!.sha256!)}
                   className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-gradient-to-r from-purple-500/20 to-[#00f0ff]/20 hover:from-purple-500/30 hover:to-[#00f0ff]/30 border border-purple-500/40 text-white font-bold transition-all"
                 >
                   <Download className="w-3.5 h-3.5 text-purple-400" />
                   <span>Download Quarantined File</span>
-                </a>
+                </button>
               )}
             </div>
           </div>
