@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Globe, { GlobeMethods } from 'react-globe.gl';
 import { MeshPhongMaterial } from 'three';
 
@@ -55,18 +55,65 @@ const mix = (a: string, b: string, t: number, alpha = 1) => {
 };
 
 const LAND = '#1a2440'; // quiet countries
+const ARC = '#8fb0ff'; // attack lines: one calm colour, no gradient
+
+/**
+ * Keep the previous reference while the content is unchanged. The stats poll
+ * every 5 s hands us brand-new arrays with the same data; without this the
+ * globe rebuilt every arc, pillar and country each time (the visible "restart").
+ */
+function useStable<T>(value: T): T {
+  const key = JSON.stringify(value);
+  const ref = useRef({ key, value });
+  if (ref.current.key !== key) ref.current = { key, value };
+  return ref.current.value;
+}
+
+// Accessors that never change identity, so the globe never re-runs them needlessly.
+const polygonGeometry = (d: any) => d.geometry;
+const polygonStroke = () => 'rgba(139,174,250,0.28)';
+const arcColorOf = (d: any) => (d.selected ? SIGNAL : ARC);
+const arcInitialGap = (d: any) => (d.startLat ? Math.abs(d.startLat) % 1 : 0);
+const pointColorOf = (d: any) => d.color;
+const pointAltitudeOf = (d: any) => d.altitude;
+const pointRadiusOf = (d: any) => d.radius * 0.7;
+const ringColorOf = (d: any) => (t: number) => `rgba(${d.rgb},${Math.max(0, 1 - t)})`;
+const ringMaxROf = (d: any) => d.maxR;
+const ringSpeedOf = (d: any) => d.speed;
+const ringPeriodOf = (d: any) => d.period;
+const labelTextOf = (d: any) => d.text;
+const labelColorOf = () => SIGNAL;
+const pointLabelOf = (d: any) => {
+  const sensor = d.color === SIGNAL;
+  const accent = sensor ? SIGNAL : d.color === BRAND ? BRAND : HOT;
+  return `
+  <div style="background: rgba(8,11,20,0.92); border: 1px solid ${accent}66; border-radius: 12px; padding: 9px 12px; font-family: 'Inter Variable', system-ui, sans-serif; font-size: 11px; color: #fff; backdrop-filter: blur(10px);">
+    <div style="font-family: 'Space Grotesk Variable', system-ui, sans-serif; font-weight: 600; font-size: 13px; margin-bottom: 3px;">
+      ${escapeHtml(d.city)}, ${escapeHtml(d.country)}
+    </div>
+    ${d.ip && !sensor ? `<div style="font-family: monospace; color: #bcc3d4; margin-bottom: 3px;">${escapeHtml(d.ip)}</div>` : ''}
+    ${sensor ? `<div style="color: ${SIGNAL}; font-weight: 600;">Our decoy server lives here</div>` : `<div style="color: ${accent}; font-weight: 600;">${Number(d.count).toLocaleString()} attacks from here</div>`}
+  </div>`;
+};
 const LAND_HOT_FROM = '#33304f'; // first heat step
 const LAND_HOT_TO = '#e4532f'; // hottest country (a touch deeper than HOT)
 
-export const CyberGlobe: React.FC<CyberGlobeProps> = ({
-  markers,
-  liveArcs,
-  targetCoords = DEFAULT_TARGET,
+const CyberGlobeInner: React.FC<CyberGlobeProps> = ({
+  markers: markersIn,
+  liveArcs: liveArcsIn,
+  targetCoords: targetIn = DEFAULT_TARGET,
   selectedIP = null,
-  selectedIPCoords = null,
+  selectedIPCoords: selectedIn = null,
   onSelectMarker,
-  countryCounts = {},
+  countryCounts: countsIn,
 }) => {
+  const markers = useStable(markersIn);
+  const liveArcs = useStable(liveArcsIn);
+  const targetCoords = useStable(targetIn);
+  const selectedIPCoords = useStable(selectedIn);
+  const countryCounts = useStable(countsIn || {});
+  const onSelectRef = useRef(onSelectMarker);
+  onSelectRef.current = onSelectMarker;
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const containerRef = useRef<HTMLDivElement>(null);
   const hasInitializedCameraRef = useRef(false);
@@ -95,10 +142,36 @@ export const CyberGlobe: React.FC<CyberGlobeProps> = ({
   }, []);
 
   const maxCountry = useMemo(() => Math.max(1, ...Object.values(countryCounts)), [countryCounts]);
-  const heat = (f: CountryFeature) => {
-    const n = countryCounts[f.properties.a2] || 0;
-    return n > 0 ? Math.max(0.08, n / maxCountry) : 0;
-  };
+  // Quantised so small count changes between polls don't rebuild country shapes.
+  const heat = useCallback(
+    (f: CountryFeature) => {
+      const n = countryCounts[f.properties.a2] || 0;
+      return n > 0 ? Math.max(0.1, Math.round((n / maxCountry) * 20) / 20) : 0;
+    },
+    [countryCounts, maxCountry],
+  );
+  const polygonCap = useCallback(
+    (d: any) => {
+      const h = heat(d);
+      if (d === hovered) return h > 0 ? mix(LAND_HOT_FROM, HOT, Math.min(1, h + 0.3)) : '#2a3a62';
+      return h > 0 ? mix(LAND_HOT_FROM, LAND_HOT_TO, Math.pow(h, 1.4), 0.6 + 0.3 * h) : LAND;
+    },
+    [heat, hovered],
+  );
+  const polygonSide = useCallback((d: any) => (heat(d) > 0 ? 'rgba(228,83,47,0.18)' : 'rgba(26,36,64,0.6)'), [heat]);
+  const polygonAlt = useCallback((d: any) => 0.006 + heat(d) * 0.022, [heat]);
+  const polygonLabelOf = useCallback(
+    (d: any) => {
+      const n = countryCounts[d.properties.a2] || 0;
+      return `<div style="background: rgba(8,11,20,0.92); border: 1px solid ${n ? HOT : '#5c8df6'}55; border-radius: 12px; padding: 8px 12px; font-family: 'Inter Variable', system-ui, sans-serif; font-size: 11px; color: #fff; backdrop-filter: blur(10px);">
+            <div style="font-family: 'Space Grotesk Variable', system-ui, sans-serif; font-weight: 600; font-size: 13px;">${escapeHtml(d.properties.name)}</div>
+            <div style="color: ${n ? HOT : '#9aa3b5'}; margin-top: 2px;">${n ? `${n.toLocaleString()} attacks` : 'No attacks recorded'}</div>
+          </div>`;
+    },
+    [countryCounts],
+  );
+  const onHover = useCallback((d: any) => setHovered(d || null), []);
+  const onPointClick = useCallback((pt: any) => onSelectRef.current?.(pt), []);
 
   // Dynamically track container dimensions
   useEffect(() => {
@@ -119,7 +192,7 @@ export const CyberGlobe: React.FC<CyberGlobeProps> = ({
   }, []);
 
   const onGlobeReady = () => {
-    globeRef.current?.renderer().setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    globeRef.current?.renderer().setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.5 : 1.75));
     setReady(true);
   };
 
@@ -152,12 +225,15 @@ export const CyberGlobe: React.FC<CyberGlobeProps> = ({
   }, [targetCoords, ready]);
 
   // Stop spinning while tracking one attacker; fly the camera to it.
+  const wasTracking = useRef(false);
   useEffect(() => {
     const controls = globeRef.current?.controls() as any;
     if (selectedIPCoords && globeRef.current && (selectedIPCoords.lat !== 0 || selectedIPCoords.lng !== 0)) {
+      wasTracking.current = true;
       if (controls) controls.autoRotate = false;
       globeRef.current.pointOfView({ lat: selectedIPCoords.lat, lng: selectedIPCoords.lng, altitude: 1.7 }, 1200);
-    } else if (controls && hasInitializedCameraRef.current) {
+    } else if (controls && wasTracking.current) {
+      wasTracking.current = false;
       controls.autoRotate = true;
     }
   }, [selectedIPCoords]);
@@ -223,7 +299,7 @@ export const CyberGlobe: React.FC<CyberGlobeProps> = ({
           startLng: selectedIPCoords.lng,
           endLat: targetCoords[0],
           endLng: targetCoords[1],
-          color: [BRAND, SIGNAL],
+          selected: true,
           city: selectedIPCoords.city,
           country: selectedIPCoords.country,
           ip: selectedIPCoords.ip,
@@ -231,14 +307,13 @@ export const CyberGlobe: React.FC<CyberGlobeProps> = ({
       ];
     }
     if (liveArcs && liveArcs.length > 0) {
-      return liveArcs.map((a) => ({ ...a, color: [HOT, SIGNAL] }));
+      return liveArcs;
     }
     return activeAttackMarkers.slice(0, 20).map((m) => ({
       startLat: m.lat,
       startLng: m.lng,
       endLat: targetCoords[0],
       endLng: targetCoords[1],
-      color: [HOT, SIGNAL],
       city: m.city,
       country: m.country,
     }));
@@ -248,7 +323,7 @@ export const CyberGlobe: React.FC<CyberGlobeProps> = ({
   const ringsData = useMemo(() => {
     const sensor = { lat: targetCoords[0], lng: targetCoords[1], maxR: 5.5, speed: 2.4, period: 1100, rgb: '180,247,42' };
     if (selectedIPCoords) return [sensor, { lat: selectedIPCoords.lat, lng: selectedIPCoords.lng, maxR: 4, speed: 2, period: 1200, rgb: '196,181,253' }];
-    const origins = (liveArcs || []).slice(0, 5).map((a) => ({ lat: a.startLat, lng: a.startLng, maxR: 4, speed: 2.2, period: 1800, rgb: '255,61,139' }));
+    const origins = (liveArcs || []).slice(0, 5).map((a) => ({ lat: a.startLat, lng: a.startLng, maxR: 4, speed: 2.2, period: 1800, rgb: '255,93,61' }));
     return [sensor, ...origins];
   }, [targetCoords, liveArcs, selectedIPCoords]);
 
@@ -272,64 +347,44 @@ export const CyberGlobe: React.FC<CyberGlobeProps> = ({
         atmosphereAltitude={0.22}
         // Countries, lit by how much they attack us
         polygonsData={countries}
-        polygonGeoJsonGeometry={(d: any) => d.geometry}
-        polygonCapColor={(d: any) => {
-          const h = heat(d);
-          if (d === hovered) return h > 0 ? mix(LAND_HOT_FROM, HOT, Math.min(1, h + 0.3)) : '#2a3a62';
-          return h > 0 ? mix(LAND_HOT_FROM, LAND_HOT_TO, Math.pow(h, 1.4), 0.6 + 0.3 * h) : LAND;
-        }}
-        polygonSideColor={(d: any) => (heat(d) > 0 ? 'rgba(228,83,47,0.18)' : 'rgba(26,36,64,0.6)')}
-        polygonStrokeColor={() => 'rgba(139,174,250,0.28)'}
-        polygonAltitude={(d: any) => (d === hovered ? 0.025 : 0.006) + heat(d) * 0.022}
-        polygonsTransitionDuration={400}
-        onPolygonHover={(d: any) => setHovered(d || null)}
-        polygonLabel={(d: any) => {
-          const n = countryCounts[d.properties.a2] || 0;
-          return `<div style="background: rgba(8,11,20,0.92); border: 1px solid ${n ? HOT : '#5c8df6'}55; border-radius: 12px; padding: 8px 12px; font-family: 'Inter Variable', system-ui, sans-serif; font-size: 11px; color: #fff; backdrop-filter: blur(10px);">
-            <div style="font-family: 'Space Grotesk Variable', system-ui, sans-serif; font-weight: 600; font-size: 13px;">${escapeHtml(d.properties.name)}</div>
-            <div style="color: ${n ? HOT : '#9aa3b5'}; margin-top: 2px;">${n ? `${n.toLocaleString()} attacks` : 'No attacks recorded'}</div>
-          </div>`;
-        }}
+        polygonGeoJsonGeometry={polygonGeometry}
+        polygonCapColor={polygonCap}
+        polygonSideColor={polygonSide}
+        polygonStrokeColor={polygonStroke}
+        polygonAltitude={polygonAlt}
+        polygonsTransitionDuration={0}
+        onPolygonHover={onHover}
+        polygonLabel={polygonLabelOf}
         // Attack trajectories
         arcsData={arcsData}
-        arcColor={(d: any) => d.color || [HOT, SIGNAL]}
+        arcColor={arcColorOf}
         arcAltitudeAutoScale={0.42}
-        arcStroke={selectedIP ? 1.1 : 0.55}
-        arcDashLength={0.38}
-        arcDashGap={0.22}
-        arcDashAnimateTime={1900}
-        arcDashInitialGap={(d: any) => (d.startLat ? Math.abs(d.startLat) % 1 : 0)}
+        arcStroke={selectedIP ? 1 : 0.5}
+        arcDashLength={0.4}
+        arcDashGap={0.6}
+        arcDashAnimateTime={4200}
+        arcDashInitialGap={arcInitialGap}
         // Pillars
         pointsData={pointsData}
-        pointColor={(d: any) => d.color}
-        pointAltitude={(d: any) => d.altitude}
-        pointRadius={(d: any) => d.radius * 0.7}
+        pointColor={pointColorOf}
+        pointAltitude={pointAltitudeOf}
+        pointRadius={pointRadiusOf}
+        pointsTransitionDuration={0}
         pointResolution={20}
-        pointLabel={(d: any) => {
-          const sensor = d.color === SIGNAL;
-          const accent = sensor ? SIGNAL : d.color === BRAND ? BRAND : HOT;
-          return `
-          <div style="background: rgba(16, 16, 16,0.92); border: 1px solid ${accent}66; border-radius: 12px; padding: 9px 12px; font-family: 'Inter Variable', system-ui, sans-serif; font-size: 11px; color: #fff; box-shadow: 0 10px 40px -8px ${accent}66; backdrop-filter: blur(10px);">
-            <div style="font-family: 'Space Grotesk Variable', system-ui, sans-serif; font-weight: 600; font-size: 13px; margin-bottom: 3px;">
-              ${escapeHtml(d.city)}, ${escapeHtml(d.country)}
-            </div>
-            ${d.ip && !sensor ? `<div style="font-family: monospace; color: #c9c9c9; margin-bottom: 3px;">${escapeHtml(d.ip)}</div>` : ''}
-            ${sensor ? `<div style="color: ${SIGNAL}; font-weight: 600;">Our decoy server lives here</div>` : `<div style="color: ${accent}; font-weight: 600;">${Number(d.count).toLocaleString()} attacks from here</div>`}
-          </div>`;
-        }}
-        onPointClick={(pt: any) => onSelectMarker && onSelectMarker(pt)}
+        pointLabel={pointLabelOf}
+        onPointClick={onPointClick}
         // Ripples
         ringsData={ringsData}
-        ringColor={(d: any) => (t: number) => `rgba(${d.rgb},${Math.max(0, 1 - t)})`}
-        ringMaxRadius={(d: any) => d.maxR}
-        ringPropagationSpeed={(d: any) => d.speed}
-        ringRepeatPeriod={(d: any) => d.period}
+        ringColor={ringColorOf}
+        ringMaxRadius={ringMaxROf}
+        ringPropagationSpeed={ringSpeedOf}
+        ringRepeatPeriod={ringPeriodOf}
         // Sensor label
         labelsData={labelsData}
-        labelText={(d: any) => d.text}
+        labelText={labelTextOf}
         labelSize={0.9}
         labelDotRadius={0}
-        labelColor={() => SIGNAL}
+        labelColor={labelColorOf}
         labelAltitude={0.23}
         labelResolution={2}
       />
@@ -337,4 +392,5 @@ export const CyberGlobe: React.FC<CyberGlobeProps> = ({
   );
 };
 
+export const CyberGlobe = memo(CyberGlobeInner);
 export default CyberGlobe;
