@@ -338,7 +338,7 @@ export default function CapturedAttacks() {
                 ) : (
                   <tr>
                     <td colSpan={4} className="p-8 text-center text-slate-500 font-mono text-xs">
-                      No attacker commands recorded yet. Active bots are currently probing login credentials.
+                      {isLoading ? 'Loading command logs...' : 'No attacker commands recorded yet. Active bots are currently probing login credentials.'}
                     </td>
                   </tr>
                 )}
@@ -397,7 +397,7 @@ export default function CapturedAttacks() {
                 ) : (
                   <tr>
                     <td colSpan={5} className="p-8 text-center text-slate-500 font-mono text-xs">
-                      No malware binaries quarantined in this period.
+                      {isLoading ? 'Loading payloads...' : 'No malware binaries quarantined in this period.'}
                     </td>
                   </tr>
                 )}

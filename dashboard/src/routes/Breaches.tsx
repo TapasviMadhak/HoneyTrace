@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ShieldAlert, AlertOctagon, Clock, Terminal, Globe, KeyRound, RefreshCw, CheckCircle2 } from 'lucide-react';
 import AbuseBadge from '../components/AbuseBadge';
+import { useVisiblePolling } from '../hooks/useVisiblePolling';
 import { secureFetch } from '../api/client';
 
 interface BreachSession {
@@ -71,11 +72,7 @@ export default function Breaches() {
       });
   };
 
-  useEffect(() => {
-    fetchBreaches();
-    const timer = setInterval(fetchBreaches, 15000);
-    return () => clearInterval(timer);
-  }, []);
+  useVisiblePolling(fetchBreaches, 15000);
 
   const filteredItems = data.items.filter(
     (item) =>

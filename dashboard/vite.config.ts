@@ -17,6 +17,8 @@ export default defineConfig({
   },
   build: {
     emptyOutDir: true,
+    // The three.js globe chunk (~1.9 MB) is intentionally large and lazy-loaded.
+    chunkSizeWarningLimit: 2000,
   },
   css: {
     postcss: {
