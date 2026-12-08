@@ -20,10 +20,15 @@ data "aws_iam_policy_document" "github_deploy_trust" {
       values   = ["sts.amazonaws.com"]
     }
     # Only jobs that run in the protected "production" environment of this repository.
+    # The environment already exists as "Production" (created by Vercel); GitHub matches the
+    # workflow's `environment: production` case-insensitively but puts the stored name in the token.
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repository}:environment:production"]
+      values = [
+        "repo:${var.github_repository}:environment:production",
+        "repo:${var.github_repository}:environment:Production",
+      ]
     }
   }
 }

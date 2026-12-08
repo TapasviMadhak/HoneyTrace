@@ -82,7 +82,7 @@ terraform apply
 ```
 
 The `infra` workflow checks formatting and validity on every PR; plans and applies are run by an
-admin. After the first apply, create a GitHub environment named `production` and set the variables
+admin. After the first apply, set these variables on the GitHub environment `Production` (it already exists; Vercel created it)
 `AWS_DEPLOY_ROLE_ARN` (`terraform output -raw github_deploy_role_arn`) and `ARTIFACTS_BUCKET`
 (`terraform output -raw artifacts_bucket_name`). Restricting that environment to the `main` branch
 is recommended.
