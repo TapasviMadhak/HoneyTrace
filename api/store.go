@@ -1197,7 +1197,8 @@ func (s *Store) GetBreachesTelemetry() BreachesResponse {
 		MIN(e.timestamp) as first_seen,
 		MAX(e.timestamp) as last_seen,
 		COALESCE(MAX(e.country_code), '') as country_code,
-		COALESCE(MAX(e.city), '') as city
+		COALESCE(MAX(e.city), '') as city,
+		COALESCE((SELECT COUNT(*) FROM commands c WHERE c.session_id = e.session_id), 0) as command_count
 	FROM events e
 	WHERE e.session_id IN (
 		SELECT DISTINCT session_id FROM events WHERE event_type = 'cowrie.login.success'
@@ -1218,7 +1219,7 @@ func (s *Store) GetBreachesTelemetry() BreachesResponse {
 		var firstStr, lastStr string
 		err := rows.Scan(
 			&sess.SessionID, &sess.SourceIP, &sess.Username, &sess.Password,
-			&firstStr, &lastStr, &sess.CountryCode, &sess.City,
+			&firstStr, &lastStr, &sess.CountryCode, &sess.City, &sess.CommandCount,
 		)
 		if err == nil {
 			sess.FirstSeen, _ = time.Parse(time.RFC3339Nano, firstStr)
@@ -1229,16 +1230,22 @@ func (s *Store) GetBreachesTelemetry() BreachesResponse {
 			}
 			sess.DurationSec = diff
 
-			_ = s.db.QueryRow("SELECT COUNT(*) FROM commands WHERE session_id = ?", sess.SessionID).Scan(&sess.CommandCount)
-
 			items = append(items, sess)
 		}
 	}
 
+	// The list is capped at 500 rows; report the real total so the page agrees
+	// with the sidebar badge.
+	total := len(items)
+	var counted int
+	if err := s.db.QueryRow("SELECT COUNT(DISTINCT session_id) FROM events WHERE event_type = 'cowrie.login.success'").Scan(&counted); err == nil && counted > total {
+		total = counted
+	}
+
 	return BreachesResponse{
-		BreachCount:   len(items),
-		TotalBreaches: len(items),
-		BreachStatus:  len(items) > 0,
+		BreachCount:   total,
+		TotalBreaches: total,
+		BreachStatus:  total > 0,
 		Items:         items,
 	}
 }

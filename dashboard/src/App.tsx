@@ -38,9 +38,12 @@ export default function App() {
     localStorage.setItem('honeytrace_sidebar_collapsed', isCollapsed ? '1' : '0');
   }, [isCollapsed]);
 
-  // Close the mobile drawer whenever the route changes.
+  // Close the mobile drawer whenever the route changes, and give each page its own tab title.
   useEffect(() => {
     setMobileOpen(false);
+    const page = navItems.find((n) => n.path === location.pathname);
+    document.title = page ? `${page.label} | HoneyTrace` : 'HoneyTrace | Cyber Threat Intelligence';
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname]);
 
   // On mobile the drawer always shows full labels.
@@ -132,6 +135,7 @@ export default function App() {
             onClick={() => setIsCollapsed(!isCollapsed)}
             className="hidden md:block p-1.5 rounded-lg bg-[#06080d] hover:bg-[#1e2638] border border-[#1e2638] text-slate-400 hover:text-white transition-all flex-shrink-0"
             title={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             {isCollapsed ? <ChevronRight className="w-4 h-4 text-[#00f0ff]" /> : <ChevronLeft className="w-4 h-4" />}
           </button>
@@ -153,6 +157,8 @@ export default function App() {
                     : 'text-slate-400 hover:text-white hover:bg-[#1e2638]/50 border border-transparent'
                 }`}
                 title={collapsed ? item.label : undefined}
+                aria-label={collapsed ? item.label : undefined}
+                aria-current={isActive ? 'page' : undefined}
               >
                 <Icon
                   className={`w-5 h-5 flex-shrink-0 transition-transform group-hover:scale-110 ${
