@@ -313,7 +313,6 @@ export default function Globe() {
           value={<CountUp value={attempts} />}
           icon={<Activity className="h-4 w-4" />}
           tone="text-gradient"
-          glow="bg-brand-500/50"
           loading={loading}
           hint={liveDelta > 0 ? `+${liveDelta} since you arrived` : "All time"}
         />
@@ -322,7 +321,6 @@ export default function Globe() {
           value={<CountUp value={stats.unique_ips || 0} />}
           icon={<Users className="h-4 w-4" />}
           tone="text-white"
-          glow="bg-slate-300/20"
           loading={loading}
           hint="Distinct IPs"
         />
@@ -331,7 +329,6 @@ export default function Globe() {
           value={<CountUp value={countries} />}
           icon={<Globe2 className="h-4 w-4" />}
           tone="text-fuchsia-300"
-          glow="bg-fuchsia-500/45"
           loading={loading}
           hint="Where attacks come from"
         />
@@ -340,7 +337,6 @@ export default function Globe() {
           value={<CountUp value={breaches} />}
           icon={<ShieldAlert className="h-4 w-4" />}
           tone="text-hot-400"
-          glow="bg-hot-500/45"
           loading={loading}
           hint="Got a shell"
         />
@@ -537,7 +533,6 @@ function MiniStat({
   hint,
   icon,
   tone,
-  glow,
   loading,
 }: {
   label: string;
@@ -545,15 +540,10 @@ function MiniStat({
   hint?: string;
   icon: ReactNode;
   tone: string;
-  glow: string;
   loading: boolean;
 }) {
   return (
     <div className="glass group relative overflow-hidden rounded-2xl px-3.5 py-2.5 transition-transform sm:px-4 sm:py-3  duration-300 hover:-translate-y-0.5">
-      <span
-        className={`pointer-events-none absolute -right-6 -top-10 h-28 w-28 rounded-full opacity-60 blur-2xl transition-opacity duration-300 group-hover:opacity-100 ${glow}`}
-        aria-hidden="true"
-      />
       <div className="relative flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate text-xs font-medium text-slate-400">{label}</div>

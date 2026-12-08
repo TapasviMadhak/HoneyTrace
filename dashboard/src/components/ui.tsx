@@ -145,14 +145,6 @@ const toneText: Record<Tone, string> = {
   green: 'text-signal-300',
   violet: 'text-fuchsia-300',
 };
-const toneGlow: Record<Tone, string> = {
-  default: 'bg-slate-400/20',
-  cyan: 'bg-brand-500/50',
-  red: 'bg-hot-500/40',
-  amber: 'bg-amber-400/30',
-  green: 'bg-signal-400/30',
-  violet: 'bg-fuchsia-500/40',
-};
 const toneIcon: Record<Tone, string> = {
   default: 'bg-ink-700 text-slate-300',
   cyan: 'bg-brand-400/10 text-brand-300',
@@ -179,7 +171,6 @@ export function Stat({
 }) {
   return (
     <div className="glass group relative overflow-hidden rounded-2xl px-4 py-3 transition-transform duration-300 hover:-translate-y-0.5">
-      <span className={`pointer-events-none absolute -right-8 -top-10 h-24 w-24 rounded-full opacity-60 blur-2xl transition-opacity group-hover:opacity-100 ${toneGlow[tone]}`} aria-hidden="true" />
       <div className="relative flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-slate-400">{label}</span>
         {icon && <span className={`rounded-lg p-1.5 ${toneIcon[tone]}`}>{icon}</span>}
