@@ -45,9 +45,9 @@ function TryItCard({ compact }: { compact: boolean }) {
   const [copied, setCopied] = useState(false);
   if (compact) return null;
   return (
-    <div className="rounded-xl border border-ink-700 bg-ink-850 p-3">
+    <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
       <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
-        <Terminal className="h-3.5 w-3.5 text-honey-300" />
+        <Terminal className="h-3.5 w-3.5 text-brand-300" />
         Try it yourself
       </div>
       <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
@@ -59,11 +59,11 @@ function TryItCard({ compact }: { compact: boolean }) {
           setCopied(true);
           setTimeout(() => setCopied(false), 1500);
         }}
-        className="mt-2 flex w-full items-center justify-between gap-2 rounded-lg border border-ink-600 bg-ink-950 px-2 py-1.5 text-left font-mono text-[10.5px] text-honey-200 hover:border-honey-400/50"
+        className="mt-2 flex w-full items-center justify-between gap-2 rounded-lg border border-ink-600 bg-ink-950 px-2 py-1.5 text-left font-mono text-[10.5px] text-brand-200 hover:border-brand-400/50"
         title="Copy command"
       >
         <span className="truncate">{SSH_TARGET}</span>
-        {copied ? <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 shrink-0 text-slate-500" />}
+        {copied ? <Check className="h-3.5 w-3.5 shrink-0 text-signal-400" /> : <Copy className="h-3.5 w-3.5 shrink-0 text-slate-500" />}
       </button>
     </div>
   );
@@ -100,9 +100,9 @@ export default function App() {
   const statusLabel = isOnline === null ? 'Connecting…' : isOnline ? 'Sensor online' : 'Sensor offline';
 
   return (
-    <div className="flex min-h-[100dvh] w-full bg-ink-950 text-slate-100 md:h-[100dvh] md:overflow-hidden">
+    <div className="flex min-h-[100dvh] w-full text-slate-100 md:h-[100dvh] md:overflow-hidden">
       {/* Mobile top bar */}
-      <div className="fixed inset-x-0 top-0 z-30 flex h-14 items-center justify-between border-b border-ink-700 bg-ink-950/90 px-3 backdrop-blur md:hidden">
+      <div className="fixed inset-x-0 top-0 z-30 flex h-14 items-center justify-between border-b border-white/[0.07] bg-ink-950/80 px-3 backdrop-blur-xl md:hidden">
         <button
           onClick={() => setMobileOpen(true)}
           className="rounded-lg p-2 text-slate-300 hover:bg-ink-800 hover:text-white"
@@ -123,7 +123,7 @@ export default function App() {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex h-full flex-col border-r border-white/[0.06] bg-ink-900 md:bg-ink-950/70 md:backdrop-blur-xl transition-[transform,width] duration-200 md:sticky md:top-0 md:z-auto md:h-[100dvh] md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-full flex-col border-r border-white/[0.06] bg-ink-900 md:bg-ink-950/55 md:backdrop-blur-2xl transition-[transform,width] duration-200 md:sticky md:top-0 md:z-auto md:h-[100dvh] md:translate-x-0 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         } ${collapsed ? 'w-[68px]' : 'w-72 md:w-64'}`}
         aria-label="Main navigation"
@@ -154,16 +154,16 @@ export default function App() {
                 title={collapsed ? item.label : undefined}
                 aria-label={collapsed ? item.label : undefined}
                 className={`group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${
-                  active ? 'bg-gradient-to-r from-honey-400/15 to-transparent text-white' : 'text-slate-400 hover:bg-ink-800 hover:text-slate-100'
+                  active ? 'bg-gradient-to-r from-brand-500/25 via-fuchsia-500/10 to-transparent text-white' : 'text-slate-400 hover:bg-ink-800 hover:text-slate-100'
                 } ${collapsed ? 'justify-center px-0' : ''}`}
               >
-                {active && <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-honey-400" />}
-                <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-honey-300' : 'text-slate-500 group-hover:text-slate-300'}`} />
+                {active && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-gradient-to-b from-brand-300 to-fuchsia-400 shadow-[0_0_12px_rgba(196,181,253,0.9)]" />}
+                <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-brand-300' : 'text-slate-500 group-hover:text-slate-300'}`} />
                 {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
                 {badge && !collapsed && (
-                  <span className="rounded-md bg-rose-500/15 px-1.5 py-0.5 font-mono text-[11px] text-rose-300">{badge}</span>
+                  <span className="rounded-md bg-hot-500/15 px-1.5 py-0.5 font-mono text-[11px] text-hot-300">{badge}</span>
                 )}
-                {badge && collapsed && <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-rose-500" />}
+                {badge && collapsed && <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-hot-500" />}
               </Link>
             );
           })}

@@ -1,4 +1,6 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap');
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/space-grotesk';
+@import '@fontsource-variable/jetbrains-mono';
 
 @tailwind base;
 @tailwind components;
@@ -7,12 +9,10 @@
 @layer base {
   :root {
     color-scheme: dark;
-    --bg: #06080d;
-    --card: #0d1117;
-    --border: #1e2638;
-    --crimson: #ff3366;
-    --cyan: #00f0ff;
-    --mint: #00ff9d;
+    --bg: #06050d;
+    --brand: #8b5cf6;
+    --hot: #ff3d8b;
+    --signal: #b4f72a;
   }
 
   *, *::before, *::after {
@@ -30,43 +30,104 @@
     overflow-x: hidden;
   }
   html {
-    background-color: #07090d;
+    background-color: #06050d;
   }
 
   body {
     min-height: 100vh;
-    /* Honeycomb texture + two soft glows: on-brand depth without noise. */
-    background-color: #07090d;
-    background-image:
-      radial-gradient(60rem 30rem at 85% -10%, rgba(246, 180, 64, 0.07), transparent 60%),
-      radial-gradient(50rem 30rem at -10% 110%, rgba(34, 211, 238, 0.06), transparent 60%),
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0 56 16v32L28 64 0 48V16zM28 64v33' fill='none' stroke='%23ffffff' stroke-opacity='0.025' stroke-width='1'/%3E%3C/svg%3E");
-    background-attachment: fixed;
-    color: #e2e8f0;
+    background-color: #06050d;
+    color: #e9e7f6;
     -webkit-tap-highlight-color: transparent;
-    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: 'Inter Variable', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-feature-settings: 'cv11', 'ss01';
   }
+
+  h1, h2, h3 {
+    font-family: 'Space Grotesk Variable', 'Inter Variable', system-ui, sans-serif;
+  }
+
+  /* Living backdrop: three slow-drifting colour fields + a fine dot grid. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: -20%;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(38rem 28rem at 12% 8%, rgba(139, 92, 246, 0.30), transparent 62%),
+      radial-gradient(34rem 26rem at 92% 18%, rgba(255, 61, 139, 0.16), transparent 62%),
+      radial-gradient(40rem 30rem at 70% 105%, rgba(79, 70, 229, 0.26), transparent 62%),
+      radial-gradient(22rem 16rem at 4% 96%, rgba(180, 247, 42, 0.07), transparent 65%);
+    animation: aurora 38s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.2px);
+    background-size: 26px 26px;
+    -webkit-mask-image: radial-gradient(ellipse at 50% 30%, #000 0%, transparent 75%);
+    mask-image: radial-gradient(ellipse at 50% 30%, #000 0%, transparent 75%);
+  }
+  #root { position: relative; z-index: 1; }
 }
 
-/* Glassmorphism HUD Card Utility */
-.hud-card {
-  background: rgba(13, 17, 23, 0.82);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid #1e2638;
-  border-radius: 0.75rem;
-  box-shadow: 0 20px 35px -10px rgba(0, 0, 0, 0.7), 0 0 1px 1px rgba(255, 255, 255, 0.05);
+@keyframes aurora {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-3%, 2%, 0) scale(1.06) rotate(1.5deg); }
+  100% { transform: translate3d(2.5%, -2%, 0) scale(1.03) rotate(-1deg); }
 }
 
-.hud-card-active {
-  border-color: rgba(0, 240, 255, 0.35);
-  box-shadow: 0 0 25px -5px rgba(0, 240, 255, 0.15), inset 0 0 15px -5px rgba(0, 240, 255, 0.08);
+/* Text with the brand gradient. */
+.text-gradient {
+  background-image: linear-gradient(100deg, #c4b5fd 0%, #f0abfc 45%, #ff6aa6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.text-gradient-live {
+  background-image: linear-gradient(100deg, #c8ff55, #7dd3fc 60%, #c4b5fd);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
-.hud-card-danger {
-  border-color: rgba(255, 51, 102, 0.35);
-  box-shadow: 0 0 25px -5px rgba(255, 51, 102, 0.15);
+/* Glass panel with a hairline gradient edge (used by Panel / Stat). */
+.glass {
+  position: relative;
+  background: linear-gradient(180deg, rgba(27, 23, 48, 0.72), rgba(14, 12, 28, 0.72));
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: 0 18px 40px -22px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
+.glass::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(160deg, rgba(196, 181, 253, 0.28), rgba(255, 255, 255, 0.04) 35%, rgba(255, 255, 255, 0.02) 65%, rgba(255, 61, 139, 0.2));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* Corner brackets for the globe "viewfinder". */
+.hud-corner {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-color: rgba(196, 181, 253, 0.55);
+  pointer-events: none;
+}
+.hud-corner.tl { top: 10px; left: 10px; border-top: 1.5px solid; border-left: 1.5px solid; border-top-left-radius: 6px; }
+.hud-corner.tr { top: 10px; right: 10px; border-top: 1.5px solid; border-right: 1.5px solid; border-top-right-radius: 6px; }
+.hud-corner.bl { bottom: 10px; left: 10px; border-bottom: 1.5px solid; border-left: 1.5px solid; border-bottom-left-radius: 6px; }
+.hud-corner.br { bottom: 10px; right: 10px; border-bottom: 1.5px solid; border-right: 1.5px solid; border-bottom-right-radius: 6px; }
 
 /* Custom Scrollbars */
 ::-webkit-scrollbar {
@@ -75,22 +136,22 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(6, 8, 13, 0.8);
+  background: rgba(6, 5, 13, 0.8);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(30, 38, 56, 0.8);
+  background: rgba(69, 62, 107, 0.7);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(246, 180, 64, 0.5);
+  background: rgba(167, 139, 250, 0.6);
 }
 
 /* Accessibility: visible keyboard focus everywhere, and respect reduced-motion. */
 @layer base {
   :focus-visible {
-    outline: 2px solid #f6b440;
+    outline: 2px solid #c4b5fd;
     outline-offset: 2px;
   }
 

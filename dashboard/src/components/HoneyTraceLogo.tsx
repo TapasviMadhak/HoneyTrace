@@ -12,7 +12,7 @@ export const HoneyTraceLogo: React.FC<HoneyTraceLogoProps> = ({
   showText = false,
 }) => {
   // Unique per instance: a gradient defined inside a hidden copy (e.g. the mobile bar) would not render.
-  const gid = `ht-honey-${useId().replace(/:/g, '')}`;
+  const gid = `ht-brand-${useId().replace(/:/g, '')}`;
   return (
     <div className={`flex items-center gap-2.5 select-none ${className}`}>
       {/* Minimalist Vector Icon */}
@@ -26,30 +26,33 @@ export const HoneyTraceLogo: React.FC<HoneyTraceLogoProps> = ({
       >
         <defs>
           <linearGradient id={gid} x1="4" y1="3" x2="28" y2="29" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#fde7b0" />
-            <stop offset="1" stopColor="#ec9a17" />
+            <stop stopColor="#a78bfa" />
+            <stop offset="0.55" stopColor="#e879f9" />
+            <stop offset="1" stopColor="#ff6aa6" />
           </linearGradient>
         </defs>
-        {/* Honeycomb cell */}
+        {/* Honeycomb cell: the trap */}
         <path
           d="M16 3.2 L27.2 9.6 V22.4 L16 28.8 L4.8 22.4 V9.6 Z"
-          fill="rgba(246,180,64,0.10)"
+          fill="rgba(139,92,246,0.14)"
           stroke={`url(#${gid})`}
           strokeWidth="2.2"
           strokeLinejoin="round"
         />
-        {/* Minimalist Geometric 'H' Core */}
+        {/* The trace: an attacker's path ending at the sensor */}
         <path
-          d="M11 12 V20 M21 12 V20 M11 16 H21"
+          d="M10.2 21 L14.2 15.4 L17.2 17.6 L21 11.6"
           stroke={`url(#${gid})`}
           strokeWidth="2.2"
           strokeLinecap="round"
+          strokeLinejoin="round"
         />
+        <circle cx="21.4" cy="11.2" r="2.1" fill="#b4f72a" />
       </svg>
 
       {showText && (
         <div className="truncate">
-          <div className="text-[15px] font-semibold leading-none tracking-tight text-white">HoneyTrace</div>
+          <div className="font-display text-[16px] font-bold leading-none tracking-tight text-white">HoneyTrace</div>
           <div className="mt-1 text-[11px] leading-none text-slate-500">Live SSH honeypot</div>
         </div>
       )}

@@ -123,10 +123,10 @@ export const AbuseBadge: React.FC<AbuseBadgeProps> = ({ ip, className = '', show
 
   const tier =
     score >= 75
-      ? { label: `${score}% abusive`, cls: 'border-rose-500/40 bg-rose-500/10 text-rose-300', bar: 'bg-rose-500', Icon: ShieldAlert }
+      ? { label: `${score}% abusive`, cls: 'border-hot-500/40 bg-hot-500/10 text-hot-300', bar: 'bg-hot-500', Icon: ShieldAlert }
       : score >= 25
         ? { label: `${score}% abusive`, cls: 'border-amber-400/40 bg-amber-400/10 text-amber-200', bar: 'bg-amber-400', Icon: AlertTriangle }
-        : { label: score === 0 ? 'No reports' : `${score}% abusive`, cls: 'border-ink-600 bg-ink-800 text-slate-300', bar: 'bg-emerald-400', Icon: ShieldCheck };
+        : { label: score === 0 ? 'No reports' : `${score}% abusive`, cls: 'border-ink-600 bg-ink-800 text-slate-300', bar: 'bg-signal-400', Icon: ShieldCheck };
   const { Icon } = tier;
 
   return (
@@ -158,7 +158,7 @@ export const AbuseBadge: React.FC<AbuseBadgeProps> = ({ ip, className = '', show
               href={`https://www.abuseipdb.com/check/${encodeURIComponent(ip)}`}
               target="_blank"
               rel="noreferrer"
-              className="text-cyan-300 hover:text-white"
+              className="text-brand-300 hover:text-white"
               title="Open the full AbuseIPDB report"
             >
               <ExternalLink className="h-3.5 w-3.5" />

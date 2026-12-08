@@ -181,7 +181,7 @@ function Briefing() {
   return (
     <Panel
       title="Threat briefing"
-      icon={<Sparkles className="h-4 w-4 text-cyan-300" />}
+      icon={<Sparkles className="h-4 w-4 text-brand-300" />}
       subtitle={updated ? `Written ${fmtAgo(updated)} · ${fmtDateTime(updated)}` : 'A short report on recent attacks'}
       action={
         <>
@@ -195,7 +195,7 @@ function Briefing() {
             disabled={!report}
             title="Copy as Markdown"
           >
-            {copied ? <Check className="h-4 w-4 text-emerald-300" /> : <Copy className="h-4 w-4" />}
+            {copied ? <Check className="h-4 w-4 text-signal-300" /> : <Copy className="h-4 w-4" />}
           </Button>
           <Button variant="ghost" onClick={download} disabled={!report} title="Download as Markdown">
             <Download className="h-4 w-4" />
@@ -317,7 +317,7 @@ function Chat() {
     <section className="flex h-[calc(100dvh-15rem)] min-h-[460px] flex-col overflow-hidden rounded-2xl border border-ink-700 bg-ink-900/80 lg:h-[640px]">
       <div className="flex items-center justify-between gap-3 border-b border-ink-700/70 px-4 py-3">
         <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
-          <MessageSquare className="h-4 w-4 text-cyan-300" />
+          <MessageSquare className="h-4 w-4 text-brand-300" />
           Ask the analyst
         </h2>
         <Button variant="ghost" onClick={() => setMessages([WELCOME])} disabled={fresh || busy} title="Start over">
@@ -332,7 +332,7 @@ function Chat() {
             <div
               className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[75%] ${
                 m.role === 'user'
-                  ? 'rounded-br-md bg-gradient-to-b from-honey-300 to-honey-400 text-ink-950'
+                  ? 'rounded-br-md bg-gradient-to-b from-brand-300 to-brand-400 text-ink-950'
                   : m.error
                     ? 'rounded-bl-md border border-amber-400/30 bg-amber-400/5 text-amber-200'
                     : 'rounded-bl-md border border-ink-700 bg-ink-850 text-slate-200'
@@ -361,7 +361,7 @@ function Chat() {
               <button
                 key={s}
                 onClick={() => send(s)}
-                className="rounded-xl border border-ink-700 bg-ink-850 px-3 py-2.5 text-left text-sm text-slate-300 transition-colors hover:border-cyan-400/40 hover:text-white"
+                className="rounded-xl border border-ink-700 bg-ink-850 px-3 py-2.5 text-left text-sm text-slate-300 transition-colors hover:border-brand-400/40 hover:text-white"
               >
                 {s}
               </button>
@@ -388,7 +388,7 @@ function Chat() {
             }
           }}
           placeholder="Ask about attackers, commands or defences…"
-          className="max-h-32 min-h-[44px] flex-1 resize-none rounded-xl border border-ink-600 bg-ink-850 px-3.5 py-2.5 text-[16px] text-slate-200 placeholder:text-slate-500 focus:border-cyan-400/60 focus:outline-none sm:text-sm"
+          className="max-h-32 min-h-[44px] flex-1 resize-none rounded-xl border border-ink-600 bg-ink-850 px-3.5 py-2.5 text-[16px] text-slate-200 placeholder:text-slate-500 focus:border-brand-400/60 focus:outline-none sm:text-sm"
         />
         <Button type="submit" variant="primary" disabled={busy || !input.trim()} className="h-11 w-11 !px-0" title="Send">
           <Send className="h-4 w-4" />
@@ -508,7 +508,7 @@ function Events() {
                     </p>
                   </div>
                   <Button onClick={() => explain(ev)} disabled={working === ev.id} className="shrink-0">
-                    <Sparkles className={`h-4 w-4 text-cyan-300 ${working === ev.id ? 'animate-pulse' : ''}`} />
+                    <Sparkles className={`h-4 w-4 text-brand-300 ${working === ev.id ? 'animate-pulse' : ''}`} />
                     {working === ev.id ? 'Thinking…' : note?.text ? 'Explain again' : 'Explain'}
                   </Button>
                 </div>
@@ -518,7 +518,7 @@ function Events() {
                   </div>
                 )}
                 {note?.text && (
-                  <div className="mt-3 rounded-xl border border-cyan-400/20 bg-cyan-400/[0.04] p-3.5 text-sm">
+                  <div className="mt-3 rounded-xl border border-brand-400/20 bg-brand-400/[0.04] p-3.5 text-sm">
                     <CyberMarkdown content={note.text} />
                   </div>
                 )}
@@ -581,14 +581,14 @@ function BlockList() {
           <div className="mb-3 flex items-center justify-between gap-3">
             <p className="text-sm text-slate-400">{cur.hint}</p>
             <Button onClick={() => cur.text && copy(cur.text, which)} disabled={!cur.text}>
-              {copied === which ? <Check className="h-4 w-4 text-emerald-300" /> : <Copy className="h-4 w-4" />}
+              {copied === which ? <Check className="h-4 w-4 text-signal-300" /> : <Copy className="h-4 w-4" />}
               {copied === which ? 'Copied' : 'Copy'}
             </Button>
           </div>
           {loading ? (
             <Skeleton className="h-64 w-full rounded-xl" />
           ) : (
-            <pre className="max-h-[480px] overflow-auto rounded-xl border border-ink-700 bg-[#05070a] p-4 font-mono text-xs leading-relaxed text-emerald-300">
+            <pre className="max-h-[480px] overflow-auto rounded-xl border border-ink-700 bg-[#07060f] p-4 font-mono text-xs leading-relaxed text-signal-300">
               {cur.text || '# Nothing to block yet'}
             </pre>
           )}

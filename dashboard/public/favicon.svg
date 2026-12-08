@@ -1,16 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <!-- Minimalist Hexagon Perimeter -->
-  <path
-    d="M16 3.2 L27.2 9.6 V22.4 L16 28.8 L4.8 22.4 V9.6 Z"
-    stroke="#00f0ff"
-    stroke-width="2.2"
-    stroke-linejoin="round"
-  />
-  <!-- Minimalist Geometric Core -->
-  <path
-    d="M11 12 V20 M21 12 V20 M11 16 H21"
-    stroke="#00f0ff"
-    stroke-width="2.2"
-    stroke-linecap="round"
-  />
+  <defs>
+    <linearGradient id="g" x1="4" y1="3" x2="28" y2="29" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#a78bfa"/><stop offset=".55" stop-color="#e879f9"/><stop offset="1" stop-color="#ff6aa6"/>
+    </linearGradient>
+  </defs>
+  <path d="M16 3.2 L27.2 9.6 V22.4 L16 28.8 L4.8 22.4 V9.6 Z" fill="#0b0a16" stroke="url(#g)" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M10.2 21 L14.2 15.4 L17.2 17.6 L21 11.6" stroke="url(#g)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="21.4" cy="11.2" r="2.1" fill="#b4f72a"/>
 </svg>
