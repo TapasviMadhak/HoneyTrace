@@ -28,8 +28,8 @@ variable "public_subnet_cidr" {
   default = "10.20.1.0/24"
 }
 
-variable "github_repository" {
-  description = "owner/name of the GitHub repository allowed to deploy"
+variable "github_repository_subject" {
+  description = "Repository part of the GitHub OIDC subject, Owner@owner_id/Repo@repo_id"
   type        = string
-  default     = "TapasviMadhak/HoneyTrace"
+  default     = "TapasviMadhak@120633072/HoneyTrace@1339195508"
 }

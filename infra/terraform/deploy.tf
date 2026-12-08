@@ -19,15 +19,15 @@ data "aws_iam_policy_document" "github_deploy_trust" {
       variable = "token.actions.githubusercontent.com:aud"
       values   = ["sts.amazonaws.com"]
     }
-    # Only jobs that run in the protected "production" environment of this repository.
-    # The environment already exists as "Production" (created by Vercel); GitHub matches the
-    # workflow's `environment: production` case-insensitively but puts the stored name in the token.
+    # Only jobs that run in the "production" environment of this repository. GitHub now issues
+    # subjects with immutable owner/repo IDs (repo:Owner@id/Repo@id:...), which also protects
+    # against a renamed or re-created repository taking over the role.
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
       values = [
-        "repo:${var.github_repository}:environment:production",
-        "repo:${var.github_repository}:environment:Production",
+        "repo:${var.github_repository_subject}:environment:production",
+        "repo:${var.github_repository_subject}:environment:Production",
       ]
     }
   }
