@@ -17,6 +17,14 @@ export default {
           600: '#273042',
           500: '#3a4559',
         },
+        // Brand accent: honey amber (it's a honeypot). Data stays cyan/violet/rose.
+        honey: {
+          200: '#fde7b0',
+          300: '#fcd27b',
+          400: '#f6b440',
+          500: '#ec9a17',
+          600: '#c97a0a',
+        },
         cyber: {
           bg: '#06080d',
           card: '#0d1117',
@@ -36,8 +44,18 @@ export default {
         'radar-ping': 'radar-ping 2s cubic-bezier(0, 0, 0.2, 1) infinite',
         'pulse-glow': 'pulse-glow 2s ease-in-out infinite alternate',
         'beacon-pulse': 'beacon-pulse 1.5s ease-in-out infinite',
+        'rise-in': 'rise-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both',
+        'flash-in': 'flash-in 1.6s ease-out both',
       },
       keyframes: {
+        'rise-in': {
+          '0%': { opacity: '0', transform: 'translateY(6px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+        'flash-in': {
+          '0%': { backgroundColor: 'rgba(246,180,64,0.16)' },
+          '100%': { backgroundColor: 'transparent' },
+        },
         'radar-ping': {
           '75%, 100%': {
             transform: 'scale(2.4)',

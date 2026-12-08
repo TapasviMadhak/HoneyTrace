@@ -47,7 +47,7 @@ function TryItCard({ compact }: { compact: boolean }) {
   return (
     <div className="rounded-xl border border-ink-700 bg-ink-850 p-3">
       <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
-        <Terminal className="h-3.5 w-3.5 text-cyan-300" />
+        <Terminal className="h-3.5 w-3.5 text-honey-300" />
         Try it yourself
       </div>
       <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
@@ -59,7 +59,7 @@ function TryItCard({ compact }: { compact: boolean }) {
           setCopied(true);
           setTimeout(() => setCopied(false), 1500);
         }}
-        className="mt-2 flex w-full items-center justify-between gap-2 rounded-lg border border-ink-600 bg-ink-950 px-2 py-1.5 text-left font-mono text-[10.5px] text-cyan-200 hover:border-cyan-400/50"
+        className="mt-2 flex w-full items-center justify-between gap-2 rounded-lg border border-ink-600 bg-ink-950 px-2 py-1.5 text-left font-mono text-[10.5px] text-honey-200 hover:border-honey-400/50"
         title="Copy command"
       >
         <span className="truncate">{SSH_TARGET}</span>
@@ -123,7 +123,7 @@ export default function App() {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex h-full flex-col border-r border-ink-700 bg-ink-900 transition-[transform,width] duration-200 md:sticky md:top-0 md:z-auto md:h-[100dvh] md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-full flex-col border-r border-white/[0.06] bg-ink-900 md:bg-ink-950/70 md:backdrop-blur-xl transition-[transform,width] duration-200 md:sticky md:top-0 md:z-auto md:h-[100dvh] md:translate-x-0 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         } ${collapsed ? 'w-[68px]' : 'w-72 md:w-64'}`}
         aria-label="Main navigation"
@@ -154,11 +154,11 @@ export default function App() {
                 title={collapsed ? item.label : undefined}
                 aria-label={collapsed ? item.label : undefined}
                 className={`group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${
-                  active ? 'bg-cyan-400/10 text-white' : 'text-slate-400 hover:bg-ink-800 hover:text-slate-100'
+                  active ? 'bg-gradient-to-r from-honey-400/15 to-transparent text-white' : 'text-slate-400 hover:bg-ink-800 hover:text-slate-100'
                 } ${collapsed ? 'justify-center px-0' : ''}`}
               >
-                {active && <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-cyan-400" />}
-                <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-cyan-300' : 'text-slate-500 group-hover:text-slate-300'}`} />
+                {active && <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-honey-400" />}
+                <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-honey-300' : 'text-slate-500 group-hover:text-slate-300'}`} />
                 {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
                 {badge && !collapsed && (
                   <span className="rounded-md bg-rose-500/15 px-1.5 py-0.5 font-mono text-[11px] text-rose-300">{badge}</span>

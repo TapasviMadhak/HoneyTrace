@@ -386,7 +386,7 @@ function Player({ id, onBack }: { id: string; onBack: () => void }) {
       </div>
 
       <div className="h-1 bg-ink-800">
-        <div className="h-full bg-cyan-400 transition-[width] duration-150" style={{ width: `${pct}%` }} />
+        <div className="h-full bg-gradient-to-r from-honey-400 to-honey-300 transition-[width] duration-150" style={{ width: `${pct}%` }} />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">

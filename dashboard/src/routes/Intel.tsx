@@ -332,7 +332,7 @@ function Chat() {
             <div
               className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[75%] ${
                 m.role === 'user'
-                  ? 'rounded-br-md bg-cyan-400 text-ink-950'
+                  ? 'rounded-br-md bg-gradient-to-b from-honey-300 to-honey-400 text-ink-950'
                   : m.error
                     ? 'rounded-bl-md border border-amber-400/30 bg-amber-400/5 text-amber-200'
                     : 'rounded-bl-md border border-ink-700 bg-ink-850 text-slate-200'
