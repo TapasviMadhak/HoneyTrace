@@ -59,9 +59,9 @@ func Register(mux *http.ServeMux, store *Store, ai *AIService, abuse *AbuseClien
 	mux.HandleFunc("/api/v1/telemetry/sessions/replay", RateLimit(GeneralRateLimiter, RequireMasterAuth(routes.sessionsReplay)))
 
 	// Threat Intelligence Endpoints
-	mux.HandleFunc("/api/v1/telemetry/ip-intel", RateLimit(GeneralRateLimiter, RequireGeneralAuth(routes.ipIntelTelemetry)))
-	mux.HandleFunc("/api/v1/telemetry/greynoise", RateLimit(GeneralRateLimiter, RequireGeneralAuth(routes.greyNoiseTelemetry)))
-	mux.HandleFunc("/api/v1/telemetry/radar", RateLimit(GeneralRateLimiter, RequireGeneralAuth(routes.threatRadarTelemetry)))
+	mux.HandleFunc("/api/v1/telemetry/ip-intel", RateLimit(IntelRateLimiter, RequireGeneralAuth(routes.ipIntelTelemetry)))
+	mux.HandleFunc("/api/v1/telemetry/greynoise", RateLimit(IntelRateLimiter, RequireGeneralAuth(routes.greyNoiseTelemetry)))
+	mux.HandleFunc("/api/v1/telemetry/radar", RateLimit(IntelRateLimiter, RequireGeneralAuth(routes.threatRadarTelemetry)))
 
 	// AI SOC Analyst & Threat Intelligence Console (Strict Master Auth + Strict AI Rate Limiting)
 	// Cached briefing is public; generating a new one (Groq call) checks the master key inside the handler.
@@ -197,7 +197,7 @@ func (r Routes) triage(w http.ResponseWriter, req *http.Request) {
 			"event_id":  eventID,
 			"source_ip": ev.SourceIP,
 			"summary":   ev.Summary,
-			"error":     err.Error(),
+			"error":     "AI triage unavailable",
 		})
 		return
 	}
@@ -288,7 +288,7 @@ func (r Routes) payloadsInspect(w http.ResponseWriter, req *http.Request) {
 
 	inspection, err := r.store.InspectPayload(id)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+		serverError(w, req, http.StatusNotFound, "Not found", err)
 		return
 	}
 
@@ -313,12 +313,13 @@ func (r Routes) payloadsDownload(w http.ResponseWriter, req *http.Request) {
 
 	data, filename, err := r.store.GetPayloadRaw(id)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+		serverError(w, req, http.StatusNotFound, "Not found", err)
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", filename))
+	w.Header().Set("Content-Disposition", attachmentDisposition(filename))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
 }
@@ -330,22 +331,22 @@ func (r Routes) commandsTelemetry(w http.ResponseWriter, _ *http.Request) {
 }
 
 // wordlistSummary returns JSON counts and top 10 passwords.
-func (r Routes) wordlistSummary(w http.ResponseWriter, _ *http.Request) {
+func (r Routes) wordlistSummary(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	stats, err := r.store.GetWordlistSummary()
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		serverError(w, req, http.StatusInternalServerError, "Internal error", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, stats)
 }
 
 // wordlistDownload streams all unique captured passwords as a plain text dictionary file.
-func (r Routes) wordlistDownload(w http.ResponseWriter, _ *http.Request) {
+func (r Routes) wordlistDownload(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	words, err := r.store.GetUniqueWordlist()
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		serverError(w, req, http.StatusInternalServerError, "Internal error", err)
 		return
 	}
 
@@ -374,29 +375,28 @@ func (r Routes) ipIntelTelemetry(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "missing ip query parameter", http.StatusBadRequest)
 		return
 	}
+	if !isLookupableIP(ip) {
+		http.Error(w, "ip must be a valid public IP address", http.StatusBadRequest)
+		return
+	}
 
+	unavailable := map[string]any{
+		"ip":            ip,
+		"score":         0,
+		"total_reports": 0,
+		"isp":           "Lookup unavailable",
+		"usage_type":    "Unknown",
+		"unavailable":   true,
+		"cached_at":     time.Now(),
+	}
 	if r.abuse == nil {
-		writeJSON(w, http.StatusOK, map[string]any{
-			"ip":            ip,
-			"score":         85,
-			"total_reports": 50,
-			"isp":           "Known Scanning Host",
-			"usage_type":    "Data Center/Web Hosting",
-			"cached_at":     time.Now(),
-		})
+		writeJSON(w, http.StatusOK, unavailable)
 		return
 	}
 
 	rep, err := r.abuse.CheckIP(ip)
 	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{
-			"ip":            ip,
-			"score":         0,
-			"total_reports": 0,
-			"isp":           "Lookup unavailable",
-			"usage_type":    "Unknown",
-			"cached_at":     time.Now(),
-		})
+		writeJSON(w, http.StatusOK, unavailable)
 		return
 	}
 
@@ -409,6 +409,10 @@ func (r Routes) greyNoiseTelemetry(w http.ResponseWriter, req *http.Request) {
 	ip := strings.TrimSpace(req.URL.Query().Get("ip"))
 	if ip == "" {
 		http.Error(w, "missing ip query parameter", http.StatusBadRequest)
+		return
+	}
+	if !isLookupableIP(ip) {
+		http.Error(w, "ip must be a valid public IP address", http.StatusBadRequest)
 		return
 	}
 
@@ -448,6 +452,11 @@ func (r Routes) greyNoiseTelemetry(w http.ResponseWriter, req *http.Request) {
 func (r Routes) threatRadarTelemetry(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	ip := strings.TrimSpace(req.URL.Query().Get("ip"))
+
+	if ip != "" && !isLookupableIP(ip) {
+		http.Error(w, "ip must be a valid public IP address", http.StatusBadRequest)
+		return
+	}
 
 	if ip != "" {
 		// Single IP Deep Lookup (Dual Intelligence)
@@ -503,7 +512,7 @@ func (r Routes) sessionsReplay(w http.ResponseWriter, req *http.Request) {
 
 	replay, err := r.store.GetSessionReplay(sessID)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+		serverError(w, req, http.StatusNotFound, "Not found", err)
 		return
 	}
 
@@ -551,7 +560,7 @@ func (r Routes) aiExecutiveSummary(w http.ResponseWriter, req *http.Request) {
 
 	report, err := r.ai.GenerateExecutiveReport(stats, breaches, payloads, commands, globe.TopCredentials)
 	if err != nil {
-		http.Error(w, fmt.Sprintf("AI Generation Error: %v", err), http.StatusInternalServerError)
+		serverError(w, req, http.StatusBadGateway, "AI generation failed", err)
 		return
 	}
 
@@ -605,7 +614,7 @@ func (r Routes) aiEventTriage(w http.ResponseWriter, req *http.Request) {
 
 	triage, err := r.ai.TriageSingleEvent(reqBody.EventID, reqBody.EventType, reqBody.SourceIP, reqBody.Username, reqBody.Password, reqBody.Command, reqBody.RawJSON)
 	if err != nil {
-		http.Error(w, fmt.Sprintf("AI Triage Error: %v", err), http.StatusInternalServerError)
+		serverError(w, req, http.StatusBadGateway, "AI triage failed", err)
 		return
 	}
 
@@ -627,6 +636,18 @@ func (r Routes) aiChat(w http.ResponseWriter, req *http.Request) {
 	if err := json.NewDecoder(req.Body).Decode(&reqBody); err != nil || reqBody.Message == "" {
 		http.Error(w, "Missing 'message' field", http.StatusBadRequest)
 		return
+	}
+	if len(reqBody.Message) > maxChatMessageLen {
+		http.Error(w, "Message too long", http.StatusRequestEntityTooLarge)
+		return
+	}
+	if len(reqBody.History) > 20 {
+		reqBody.History = reqBody.History[len(reqBody.History)-20:]
+	}
+	for i := range reqBody.History {
+		if len(reqBody.History[i].Content) > maxChatMessageLen {
+			reqBody.History[i].Content = reqBody.History[i].Content[:maxChatMessageLen]
+		}
 	}
 
 	// 1. Dynamic Entity Extraction from User Message AND recent conversation history
@@ -777,7 +798,7 @@ func (r Routes) aiChat(w http.ResponseWriter, req *http.Request) {
 
 	response, err := r.ai.ChatAssistantMultiTurn(reqBody.Message, reqBody.History, contextBuilder.String())
 	if err != nil {
-		http.Error(w, fmt.Sprintf("AI Chat Error: %v", err), http.StatusInternalServerError)
+		serverError(w, req, http.StatusBadGateway, "AI chat failed", err)
 		return
 	}
 

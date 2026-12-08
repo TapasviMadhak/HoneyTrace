@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -52,12 +53,14 @@ type AbuseClient struct {
 	mu         sync.RWMutex
 }
 
+var errAbuseNotConfigured = errors.New("abuseipdb: no API key configured")
+
 func NewAbuseClient() *AbuseClient {
 	apiKey := os.Getenv("ABUSEIPDB_API_KEY")
 	if apiKey != "" {
 		log.Printf("[AbuseIPDB] Client initialized with API key (starts with: %s...)", apiKey[:min(8, len(apiKey))])
 	} else {
-		log.Printf("[AbuseIPDB] No ABUSEIPDB_API_KEY found in environment. Reputation lookups will return simulated baseline scores.")
+		log.Printf("[AbuseIPDB] No ABUSEIPDB_API_KEY found in environment. Reputation lookups will be reported as unavailable.")
 	}
 
 	return &AbuseClient{
@@ -89,17 +92,9 @@ func (c *AbuseClient) CheckIP(ip string) (*CachedReputation, error) {
 		return &cached, nil
 	}
 
-	// If no API key configured, return a deterministic fallback
+	// No API key: report "unavailable" rather than inventing a threat score.
 	if c.apiKey == "" {
-		rep := CachedReputation{
-			IP:           ip,
-			Score:        90,
-			TotalReports: 142,
-			ISP:          "External Host",
-			UsageType:    "Data Center / Hosting",
-			CachedAt:     time.Now(),
-		}
-		return &rep, nil
+		return nil, errAbuseNotConfigured
 	}
 
 	// 2. Query AbuseIPDB APIv2
