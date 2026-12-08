@@ -114,45 +114,23 @@ export const AbuseBadge: React.FC<AbuseBadgeProps> = ({ ip, className = '', show
 
   const score = rep?.score ?? 0;
 
-  // Determine Badge Styling Tier
-  let badgeStyle = 'bg-[#00ff9d]/10 border-[#00ff9d]/40 text-[#00ff9d]';
-  let badgeIcon = <ShieldCheck className="w-3 h-3 text-[#00ff9d]" />;
-  let label = `${score}% Clean`;
-
-  if (score >= 75) {
-    badgeStyle = 'bg-[#ff3366]/15 border-[#ff3366]/50 text-[#ff3366] shadow-[0_0_10px_rgba(255,51,102,0.2)] animate-pulse';
-    badgeIcon = <ShieldAlert className="w-3 h-3 text-[#ff3366]" />;
-    label = `${score}% Threat`;
-  } else if (score >= 25) {
-    badgeStyle = 'bg-amber-500/15 border-amber-500/40 text-amber-300';
-    badgeIcon = <AlertTriangle className="w-3 h-3 text-amber-300" />;
-    label = `${score}% Suspicious`;
-  }
-
   if (loading) {
-    return (
-      <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono border border-slate-700 bg-slate-800/60 text-slate-400 ${className}`}>
-        <Activity className="w-2.5 h-2.5 animate-spin text-[#00f0ff]" />
-        <span>Intel...</span>
-      </span>
-    );
+    return <span className={`inline-block h-5 w-16 animate-pulse rounded-md bg-ink-700/70 ${className}`} aria-hidden="true" />;
   }
 
-  if (rep?.unavailable) {
-    return (
-      <span
-        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono border border-slate-700 bg-slate-800/60 text-slate-500 ${className}`}
-        title="Reputation lookup unavailable right now"
-      >
-        <ShieldAlert className="w-2.5 h-2.5" />
-        <span>Intel N/A</span>
-      </span>
-    );
-  }
+  // No feed configured or lookup failed: show nothing rather than a made-up score.
+  if (!rep || rep.unavailable) return null;
+
+  const tier =
+    score >= 75
+      ? { label: `${score}% abusive`, cls: 'border-rose-500/40 bg-rose-500/10 text-rose-300', bar: 'bg-rose-500', Icon: ShieldAlert }
+      : score >= 25
+        ? { label: `${score}% abusive`, cls: 'border-amber-400/40 bg-amber-400/10 text-amber-200', bar: 'bg-amber-400', Icon: AlertTriangle }
+        : { label: score === 0 ? 'No reports' : `${score}% abusive`, cls: 'border-ink-600 bg-ink-800 text-slate-300', bar: 'bg-emerald-400', Icon: ShieldCheck };
+  const { Icon } = tier;
 
   return (
-    <div className="relative inline-block select-none">
-      {/* Clickable Badge */}
+    <div className="relative inline-block shrink-0">
       <button
         type="button"
         onClick={(e) => {
@@ -161,94 +139,58 @@ export const AbuseBadge: React.FC<AbuseBadgeProps> = ({ ip, className = '', show
         }}
         onMouseEnter={() => showDetails && setIsOpen(true)}
         onMouseLeave={() => showDetails && setIsOpen(false)}
-        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold tracking-tight border transition-all cursor-pointer hover:scale-105 ${badgeStyle} ${className}`}
-        title={`AbuseIPDB Threat Confidence: ${score}%`}
+        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${tier.cls} ${className}`}
+        title={`AbuseIPDB confidence of abuse: ${score}%`}
+        aria-expanded={isOpen}
       >
-        {badgeIcon}
-        <span>{label}</span>
+        <Icon className="h-3 w-3" />
+        <span>{tier.label}</span>
       </button>
 
-      {/* Floating Detailed Popover Card */}
-      {isOpen && rep && (
+      {isOpen && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="absolute z-50 bottom-full left-0 mb-2 w-64 p-3 rounded-xl bg-[#0a0f1d]/95 backdrop-blur-md border border-[#1e2638] shadow-[0_10px_30px_rgba(0,0,0,0.8)] text-slate-200 text-xs font-mono animate-in fade-in zoom-in-95 duration-150"
+          className="absolute right-0 top-full z-50 mt-2 w-64 rounded-xl border border-ink-600 bg-ink-850 p-3 text-xs text-slate-200 shadow-2xl shadow-black/60"
         >
-          {/* Header */}
-          <div className="flex items-center justify-between border-b border-[#1e2638] pb-2 mb-2">
-            <div className="flex items-center gap-1.5 font-bold text-white">
-              <Activity className="w-3.5 h-3.5 text-[#00f0ff]" />
-              <span className="truncate">{ip}</span>
-            </div>
+          <div className="mb-2 flex items-center justify-between">
+            <span className="font-mono font-semibold text-white">{ip}</span>
             <a
               href={`https://www.abuseipdb.com/check/${encodeURIComponent(ip)}`}
               target="_blank"
               rel="noreferrer"
-              className="text-[#00f0ff] hover:text-white transition-colors"
-              title="Open full report on AbuseIPDB"
+              className="text-cyan-300 hover:text-white"
+              title="Open the full AbuseIPDB report"
             >
-              <ExternalLink className="w-3.5 h-3.5" />
+              <ExternalLink className="h-3.5 w-3.5" />
             </a>
           </div>
-
-          {/* Score Meter */}
-          <div className="mb-2.5">
-            <div className="flex items-center justify-between text-[11px] mb-1">
-              <span className="text-slate-400">Abuse Confidence:</span>
-              <span
-                className={`font-bold ${
-                  score >= 75 ? 'text-[#ff3366]' : score >= 25 ? 'text-amber-300' : 'text-[#00ff9d]'
-                }`}
-              >
-                {score}% {score >= 75 ? '(High Risk)' : score >= 25 ? '(Suspicious)' : '(Low Risk)'}
-              </span>
-            </div>
-            <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  score >= 75 ? 'bg-[#ff3366]' : score >= 25 ? 'bg-amber-400' : 'bg-[#00ff9d]'
-                }`}
-                style={{ width: `${Math.max(score, 5)}%` }}
-              />
-            </div>
+          <div className="mb-1 flex justify-between text-slate-400">
+            <span>Abuse confidence</span>
+            <span className="font-medium text-slate-100">{score}%</span>
           </div>
-
-          {/* Metadata Grid */}
-          <div className="space-y-1.5 text-[11px]">
-            <div className="flex items-center justify-between">
-              <span className="text-slate-400 flex items-center gap-1">
-                <Server className="w-3 h-3 text-slate-500" /> ISP:
-              </span>
-              <span className="text-slate-200 font-semibold truncate max-w-[130px]" title={rep.isp}>
-                {rep.isp || 'Unknown'}
-              </span>
+          <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-ink-700">
+            <div className={`h-full rounded-full ${tier.bar}`} style={{ width: `${Math.max(score, 3)}%` }} />
+          </div>
+          <dl className="space-y-1.5">
+            <div className="flex justify-between gap-3">
+              <dt className="flex items-center gap-1 text-slate-400"><Server className="h-3 w-3" /> Network</dt>
+              <dd className="truncate text-right" title={rep.isp}>{rep.isp || 'Unknown'}</dd>
             </div>
-
-            <div className="flex items-center justify-between">
-              <span className="text-slate-400 flex items-center gap-1">
-                <Globe className="w-3 h-3 text-slate-500" /> Usage:
-              </span>
-              <span className="text-slate-300 truncate max-w-[130px]" title={rep.usage_type}>
-                {rep.usage_type || 'Data Center'}
-              </span>
+            <div className="flex justify-between gap-3">
+              <dt className="flex items-center gap-1 text-slate-400"><Globe className="h-3 w-3" /> Type</dt>
+              <dd className="truncate text-right">{rep.usage_type || 'Unknown'}</dd>
             </div>
-
             {rep.total_reports !== undefined && (
-              <div className="flex items-center justify-between">
-                <span className="text-slate-400">Total Reports:</span>
-                <span className="text-slate-200 font-bold">
-                  {rep.total_reports.toLocaleString()}{' '}
-                  {rep.num_distinct_users ? `(${rep.num_distinct_users} users)` : ''}
-                </span>
+              <div className="flex justify-between gap-3">
+                <dt className="text-slate-400">Reports</dt>
+                <dd>
+                  {rep.total_reports.toLocaleString()}
+                  {rep.num_distinct_users ? ` from ${rep.num_distinct_users} people` : ''}
+                </dd>
               </div>
             )}
-          </div>
-
-          {/* Footer Badge */}
-          <div className="mt-2.5 pt-2 border-t border-[#1e2638] flex items-center justify-between text-[9px] text-slate-500">
-            <span>Verified by AbuseIPDB</span>
-            <span className="text-[#00ff9d]">Live Telemetry</span>
-          </div>
+          </dl>
+          <p className="mt-2.5 border-t border-ink-700 pt-2 text-[10px] text-slate-500">Source: AbuseIPDB</p>
         </div>
       )}
     </div>

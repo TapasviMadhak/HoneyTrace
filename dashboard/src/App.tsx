@@ -1,5 +1,25 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import {
+  Globe2,
+  ShieldAlert,
+  KeyRound,
+  Crosshair,
+  Bug,
+  PlaySquare,
+  Sparkles,
+  ChevronsLeft,
+  ChevronsRight,
+  Menu,
+  X,
+  Terminal,
+  Copy,
+  Check,
+} from 'lucide-react';
+import HoneyTraceLogo from './components/HoneyTraceLogo';
+import useTelemetry from './hooks/useTelemetry';
+import { LiveDot, fmtCompact } from './components/ui';
+
 // Each page (and its heavy deps like three.js / recharts / markdown) loads on demand.
 const Globe = lazy(() => import('./routes/Globe'));
 const Breaches = lazy(() => import('./routes/Breaches'));
@@ -8,23 +28,46 @@ const Payloads = lazy(() => import('./routes/Payloads'));
 const TerminalViewer = lazy(() => import('./routes/TerminalViewer'));
 const Intel = lazy(() => import('./routes/Intel'));
 const ThreatRadar = lazy(() => import('./routes/ThreatRadar'));
-import {
-  Globe2,
-  Terminal,
-  Shield,
-  FileCode,
-  Sliders,
-  ChevronLeft,
-  ChevronRight,
-  Server,
-  Zap,
-  KeyRound,
-  Crosshair,
-  Menu,
-  X,
-} from 'lucide-react';
-import HoneyTraceLogo from './components/HoneyTraceLogo';
-import useTelemetry from './hooks/useTelemetry';
+
+const SSH_TARGET = 'ssh root@honeytrace.tapasvimadhak.works';
+
+const NAV = [
+  { path: '/', label: 'Live map', icon: Globe2, title: 'Live attack map' },
+  { path: '/breaches', label: 'Break-ins', icon: ShieldAlert, title: 'Break-ins' },
+  { path: '/terminal', label: 'Session replays', icon: PlaySquare, title: 'Session replays' },
+  { path: '/wordlist', label: 'Passwords & commands', icon: KeyRound, title: 'Passwords & commands' },
+  { path: '/payloads', label: 'Malware', icon: Bug, title: 'Captured malware' },
+  { path: '/radar', label: 'IP reputation', icon: Crosshair, title: 'IP reputation' },
+  { path: '/intel', label: 'AI analyst', icon: Sparkles, title: 'AI analyst' },
+] as const;
+
+function TryItCard({ compact }: { compact: boolean }) {
+  const [copied, setCopied] = useState(false);
+  if (compact) return null;
+  return (
+    <div className="rounded-xl border border-ink-700 bg-ink-850 p-3">
+      <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
+        <Terminal className="h-3.5 w-3.5 text-cyan-300" />
+        Try it yourself
+      </div>
+      <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+        Connect to the honeypot. Log in as root with almost any password and you'll show up on the map. Be nice.
+      </p>
+      <button
+        onClick={() => {
+          navigator.clipboard?.writeText(SSH_TARGET);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        }}
+        className="mt-2 flex w-full items-center justify-between gap-2 rounded-lg border border-ink-600 bg-ink-950 px-2 py-1.5 text-left font-mono text-[10.5px] text-cyan-200 hover:border-cyan-400/50"
+        title="Copy command"
+      >
+        <span className="truncate">{SSH_TARGET}</span>
+        {copied ? <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 shrink-0 text-slate-500" />}
+      </button>
+    </div>
+  );
+}
 
 export default function App() {
   const location = useLocation();
@@ -38,197 +81,133 @@ export default function App() {
     localStorage.setItem('honeytrace_sidebar_collapsed', isCollapsed ? '1' : '0');
   }, [isCollapsed]);
 
-  // Close the mobile drawer whenever the route changes, and give each page its own tab title.
+  // Close the mobile drawer on navigation, scroll to top, and set the tab title.
   useEffect(() => {
     setMobileOpen(false);
-    const page = navItems.find((n) => n.path === location.pathname);
-    document.title = page ? `${page.label} | HoneyTrace` : 'HoneyTrace | Cyber Threat Intelligence';
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    document.getElementById('main')?.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0 });
+    const page = NAV.find((n) => n.path === location.pathname);
+    document.title = page ? `${page.title} · HoneyTrace` : 'HoneyTrace · Live SSH honeypot';
   }, [location.pathname]);
 
-  // On mobile the drawer always shows full labels.
-  const collapsed = isCollapsed && !mobileOpen;
-  const statusLabel = isOnline === null ? 'CHECKING' : isOnline ? 'ONLINE' : 'OFFLINE';
-  const statusClass = isOnline === false
-    ? 'bg-[#ff3366]/10 text-[#ff3366] border-[#ff3366]/30'
-    : isOnline === null
-      ? 'bg-slate-500/10 text-slate-400 border-slate-500/30'
-      : 'bg-[#00ff9d]/10 text-[#00ff9d] border-[#00ff9d]/30';
-  const dotClass = isOnline === false ? 'bg-[#ff3366]' : isOnline === null ? 'bg-slate-400' : 'bg-[#00ff9d]';
+  // Lock body scroll while the mobile drawer is open.
+  useEffect(() => {
+    document.body.style.overflow = mobileOpen ? 'hidden' : '';
+  }, [mobileOpen]);
 
-  const navItems = [
-    { path: '/', label: '3D Threat Globe', shortLabel: 'Globe', icon: Globe2 },
-    {
-      path: '/breaches',
-      label: 'Breach Intelligence',
-      shortLabel: 'Breaches',
-      icon: Zap,
-      badge: stats.breach_count > 0 ? stats.breach_count : undefined,
-      badgeColor: 'bg-[#ff3366] text-white',
-    },
-    {
-      path: '/wordlist',
-      label: 'Wordlist & Scripts',
-      shortLabel: 'Wordlist',
-      icon: KeyRound,
-      badge: 'DICT',
-      badgeColor: 'bg-[#00f0ff]/20 text-[#00f0ff] border border-[#00f0ff]/30',
-    },
-    {
-      path: '/radar',
-      label: 'Threat Radar',
-      shortLabel: 'Radar',
-      icon: Crosshair,
-      badge: 'DUAL',
-      badgeColor: 'bg-rose-500/20 text-rose-400 border border-rose-500/30',
-    },
-    { path: '/payloads', label: 'Captured Payloads', shortLabel: 'Payloads', icon: FileCode },
-    { path: '/terminal', label: 'Live Terminal', shortLabel: 'Terminal', icon: Terminal },
-    { path: '/intel', label: 'Intel Console', shortLabel: 'Intel', icon: Sliders },
-  ];
+  const collapsed = isCollapsed && !mobileOpen;
+  const statusTone = isOnline === null ? 'gray' : isOnline ? 'green' : 'red';
+  const statusLabel = isOnline === null ? 'Connecting…' : isOnline ? 'Sensor online' : 'Sensor offline';
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#06080d] text-slate-100 font-sans selection:bg-[#00f0ff]/30 selection:text-[#00f0ff]">
-      {/* Background Starfield / Matrix Glow */}
-      <div className="fixed inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-blue-950/20 via-[#06080d] to-[#06080d]" />
-
-      {/* Collapsible Glass Cyber Sidebar */}
+    <div className="flex min-h-[100dvh] w-full bg-ink-950 text-slate-100 md:h-[100dvh] md:overflow-hidden">
       {/* Mobile top bar */}
-      <div className="md:hidden fixed top-0 inset-x-0 z-30 h-12 flex items-center justify-between px-3 bg-[#0d1117]/95 backdrop-blur-xl border-b border-[#1e2638]">
+      <div className="fixed inset-x-0 top-0 z-30 flex h-14 items-center justify-between border-b border-ink-700 bg-ink-950/90 px-3 backdrop-blur md:hidden">
         <button
           onClick={() => setMobileOpen(true)}
-          className="p-1.5 rounded-lg border border-[#1e2638] text-slate-300 hover:text-white"
+          className="rounded-lg p-2 text-slate-300 hover:bg-ink-800 hover:text-white"
           aria-label="Open navigation"
         >
-          <Menu className="w-5 h-5" />
+          <Menu className="h-5 w-5" />
         </button>
-        <Link to="/" className="flex items-center"><HoneyTraceLogo size={24} showText /></Link>
-        <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${dotClass}`} title={`Sensor ${statusLabel.toLowerCase()}`} />
+        <Link to="/" className="flex items-center">
+          <HoneyTraceLogo size={26} showText />
+        </Link>
+        <span className="flex w-9 justify-center" title={statusLabel}>
+          <LiveDot tone={statusTone} />
+        </span>
       </div>
 
-      {/* Mobile backdrop */}
       {mobileOpen && (
-        <div className="md:hidden fixed inset-0 z-40 bg-black/60" onClick={() => setMobileOpen(false)} aria-hidden="true" />
+        <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm md:hidden" onClick={() => setMobileOpen(false)} aria-hidden="true" />
       )}
 
       <aside
-        className={`fixed md:relative inset-y-0 left-0 z-50 md:z-40 flex flex-col justify-between h-full bg-[#0d1117]/95 backdrop-blur-xl border-r border-[#1e2638] shadow-2xl transition-all duration-300 select-none ${
-          mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
-        } ${collapsed ? 'w-16' : 'w-64'}`}
+        className={`fixed inset-y-0 left-0 z-50 flex h-full flex-col border-r border-ink-700 bg-ink-900 transition-[transform,width] duration-200 md:sticky md:top-0 md:z-auto md:h-[100dvh] md:translate-x-0 ${
+          mobileOpen ? 'translate-x-0' : '-translate-x-full'
+        } ${collapsed ? 'w-[68px]' : 'w-72 md:w-64'}`}
+        aria-label="Main navigation"
       >
-        {/* Top Sidebar Header */}
-        <div className="p-3.5 border-b border-[#1e2638] flex items-center justify-between">
-          <Link to="/" className="flex items-center overflow-hidden hover:opacity-90 transition-opacity">
-            <HoneyTraceLogo size={30} showText={!collapsed} />
+        <div className={`flex h-16 items-center border-b border-ink-700 px-4 ${collapsed ? 'justify-center' : 'justify-between'}`}>
+          <Link to="/" className="flex items-center overflow-hidden">
+            <HoneyTraceLogo size={28} showText={!collapsed} />
           </Link>
-
           <button
             onClick={() => setMobileOpen(false)}
-            className="md:hidden p-1.5 rounded-lg bg-[#06080d] border border-[#1e2638] text-slate-400 hover:text-white"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-ink-800 hover:text-white md:hidden"
             aria-label="Close navigation"
           >
-            <X className="w-4 h-4" />
-          </button>
-
-          {/* Collapse Toggle Button */}
-          <button
-            onClick={() => setIsCollapsed(!isCollapsed)}
-            className="hidden md:block p-1.5 rounded-lg bg-[#06080d] hover:bg-[#1e2638] border border-[#1e2638] text-slate-400 hover:text-white transition-all flex-shrink-0"
-            title={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            {isCollapsed ? <ChevronRight className="w-4 h-4 text-[#00f0ff]" /> : <ChevronLeft className="w-4 h-4" />}
+            <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Middle Navigation Menu */}
-        <nav className="flex-1 py-4 px-2 space-y-1.5 overflow-y-auto">
-          {navItems.map((item) => {
+        <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+          {NAV.map((item) => {
             const Icon = item.icon;
-            const isActive = location.pathname === item.path;
-
+            const active = location.pathname === item.path;
+            const badge = item.path === '/breaches' && stats.breach_count > 0 ? fmtCompact(stats.breach_count) : null;
             return (
               <Link
                 key={item.path}
                 to={item.path}
-                className={`relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-mono font-semibold transition-all group ${
-                  isActive
-                    ? 'bg-[#00f0ff]/15 text-[#00f0ff] border border-[#00f0ff]/40 shadow-[0_0_20px_rgba(0,240,255,0.15)]'
-                    : 'text-slate-400 hover:text-white hover:bg-[#1e2638]/50 border border-transparent'
-                }`}
+                aria-current={active ? 'page' : undefined}
                 title={collapsed ? item.label : undefined}
                 aria-label={collapsed ? item.label : undefined}
-                aria-current={isActive ? 'page' : undefined}
+                className={`group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${
+                  active ? 'bg-cyan-400/10 text-white' : 'text-slate-400 hover:bg-ink-800 hover:text-slate-100'
+                } ${collapsed ? 'justify-center px-0' : ''}`}
               >
-                <Icon
-                  className={`w-5 h-5 flex-shrink-0 transition-transform group-hover:scale-110 ${
-                    isActive ? 'text-[#00f0ff]' : 'text-slate-400 group-hover:text-slate-200'
-                  }`}
-                />
-                {!collapsed && (
-                  <span className="truncate flex-1 font-medium">{item.label}</span>
+                {active && <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-cyan-400" />}
+                <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-cyan-300' : 'text-slate-500 group-hover:text-slate-300'}`} />
+                {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
+                {badge && !collapsed && (
+                  <span className="rounded-md bg-rose-500/15 px-1.5 py-0.5 font-mono text-[11px] text-rose-300">{badge}</span>
                 )}
-                {item.badge !== undefined && (
-                  <span
-                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${item.badgeColor} ${
-                      collapsed ? 'absolute top-1 right-1' : ''
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
-                )}
+                {badge && collapsed && <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-rose-500" />}
               </Link>
             );
           })}
         </nav>
 
-        {/* Bottom Sensor Health Status Card */}
-        <div className="p-3 border-t border-[#1e2638] font-mono text-xs text-slate-400">
-          {!collapsed ? (
-            <div className="p-2.5 rounded-xl bg-[#06080d]/80 border border-[#1e2638] space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="flex items-center gap-1.5 text-slate-300">
-                  <Server className="w-3.5 h-3.5 text-[#00ff9d]" />
-                  <span>AWS EC2</span>
-                </span>
-                <span className={`text-[10px] px-1.5 py-0.5 rounded border ${statusClass}`}>
-                  {statusLabel}
-                </span>
-              </div>
-              <div className="text-[10px] text-slate-500 truncate">
-                Node: <span className="text-slate-400">Mumbai (ap-south-1)</span>
-              </div>
-            </div>
-          ) : (
-            <div className="flex justify-center" title={`Sensor ${statusLabel.toLowerCase()}: AWS EC2 Mumbai`}>
-              <span className="relative flex h-3 w-3">
-                {isOnline && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00ff9d] opacity-75" />}
-                <span className={`relative inline-flex rounded-full h-3 w-3 ${dotClass}`} />
+        <div className="space-y-3 border-t border-ink-700 p-3">
+          <TryItCard compact={collapsed} />
+          <div className={`flex items-center gap-2 px-1 text-xs text-slate-500 ${collapsed ? 'justify-center' : ''}`} title={statusLabel}>
+            <LiveDot tone={statusTone} />
+            {!collapsed && (
+              <span className="truncate">
+                {statusLabel} · Mumbai, AWS
               </span>
-            </div>
-          )}
+            )}
+          </div>
+          <button
+            onClick={() => setIsCollapsed(!isCollapsed)}
+            className={`hidden w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-slate-500 hover:bg-ink-800 hover:text-slate-200 md:flex ${collapsed ? 'justify-center' : ''}`}
+            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            {isCollapsed ? <ChevronsRight className="h-4 w-4" /> : <ChevronsLeft className="h-4 w-4" />}
+            {!collapsed && 'Collapse'}
+          </button>
         </div>
       </aside>
 
-      {/* Main Full-Screen Content View */}
-      <main className="relative flex-1 h-full overflow-y-auto overflow-x-hidden px-4 pb-4 pt-16 sm:px-6 sm:pb-6 md:pt-6">
+      <main id="main" className="relative min-w-0 flex-1 overflow-x-hidden px-4 pb-6 pt-20 sm:px-6 md:overflow-y-auto md:pt-8 lg:px-10">
         <Suspense
           fallback={
-            <div className="flex h-full items-center justify-center font-mono text-xs text-slate-500">
-              <span className="animate-pulse">Loading module...</span>
+            <div className="flex h-[60vh] items-center justify-center text-sm text-slate-500">
+              <span className="animate-pulse">Loading…</span>
             </div>
           }
         >
-        <Routes>
-          <Route path="/" element={<Globe />} />
-          <Route path="/breaches" element={<Breaches />} />
-          <Route path="/wordlist" element={<CapturedAttacks />} />
-          <Route path="/radar" element={<ThreatRadar />} />
-          <Route path="/payloads" element={<Payloads />} />
-          <Route path="/terminal" element={<TerminalViewer />} />
-          <Route path="/intel" element={<Intel />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+          <Routes>
+            <Route path="/" element={<Globe />} />
+            <Route path="/breaches" element={<Breaches />} />
+            <Route path="/wordlist" element={<CapturedAttacks />} />
+            <Route path="/radar" element={<ThreatRadar />} />
+            <Route path="/payloads" element={<Payloads />} />
+            <Route path="/terminal" element={<TerminalViewer />} />
+            <Route path="/intel" element={<Intel />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
         </Suspense>
       </main>
     </div>

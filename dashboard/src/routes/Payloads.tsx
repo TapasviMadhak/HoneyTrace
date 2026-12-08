@@ -1,23 +1,42 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  Download,
-  FileCode,
-  ShieldCheck,
-  Copy,
-  Check,
-  ExternalLink,
-  RefreshCw,
-  HardDrive,
-  Eye,
-  Search,
-  Zap,
-  Terminal,
-  FileText,
   AlertTriangle,
+  Biohazard,
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  FileCode,
+  HardDrive,
+  Lock,
+  RefreshCw,
+  Server,
+  X,
 } from 'lucide-react';
 import { downloadWithAuth, secureFetch } from '../api/client';
-import { useVisiblePolling } from '../hooks/useVisiblePolling';
-import { LockedNotice } from '../components/OperatorKey';
+import { API_BASE_URL, useApi } from '../hooks/useApi';
+import { OperatorKeyButton, useHasApiKey } from '../components/OperatorKey';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  ErrorNotice,
+  Page,
+  PageHeader,
+  Panel,
+  SearchInput,
+  ShowMore,
+  Skeleton,
+  SkeletonRows,
+  Stat,
+  StatGrid,
+  Tabs,
+  fmtAgo,
+  fmtBytes,
+  fmtDateTime,
+  fmtNum,
+  useNow,
+} from '../components/ui';
 
 interface PayloadItem {
   id: string;
@@ -31,7 +50,7 @@ interface PayloadItem {
   file_type?: string;
 }
 
-interface PayloadInspection {
+interface Inspection {
   id: string;
   sha256: string;
   md5: string;
@@ -44,483 +63,342 @@ interface PayloadInspection {
   is_binary: boolean;
   raw_script?: string;
   extracted_iocs: string[];
-  download_url?: string;
 }
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+/** Make URLs and hosts unclickable and unmistakably not-for-visiting. */
+function defang(s?: string): string {
+  if (!s) return '';
+  return s.replace(/^http/i, 'hxxp').replace(/\.(?=[^./]*(\/|:|$))/, '[.]');
+}
 
-const getDownloadUrl = (sha: string) =>
-  `${API_BASE_URL}/api/v1/telemetry/payloads/download?sha256=${encodeURIComponent(sha)}`;
+function hostOf(url?: string): string {
+  if (!url) return '';
+  try {
+    return new URL(url).host;
+  } catch {
+    return '';
+  }
+}
+
+function fileName(p: PayloadItem): string {
+  const fromUrl = p.url?.split('?')[0].split('/').filter(Boolean).pop();
+  if (fromUrl && !fromUrl.includes(':')) return fromUrl;
+  return p.sha256 ? `${p.sha256.slice(0, 12)}…` : 'unknown file';
+}
+
+const PAGE = 20;
 
 export default function Payloads() {
-  const [payloads, setPayloads] = useState<PayloadItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [hasLoaded, setHasLoaded] = useState(false);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [inspectModalOpen, setInspectModalOpen] = useState(false);
-  const [inspectData, setInspectData] = useState<PayloadInspection | null>(null);
-  const [inspectLoading, setInspectLoading] = useState(false);
-  const [inspectTab, setInspectTab] = useState<'hex' | 'iocs' | 'script'>('hex');
-  const [iocSearch, setIocSearch] = useState('');
-  const [downloadLocked, setDownloadLocked] = useState(false);
+  useNow();
+  const { data, loading, error, refreshing, reload } = useApi<{ items: PayloadItem[] }>('/api/v1/telemetry/payloads', 30000);
+  const [q, setQ] = useState('');
+  const [shown, setShown] = useState(PAGE);
+  const [inspect, setInspect] = useState<PayloadItem | null>(null);
 
-  // Raw malware downloads are operator-only; the key goes in a header, never the URL.
-  const handleDownload = async (sha: string) => {
-    const result = await downloadWithAuth(getDownloadUrl(sha), `malware-${sha.slice(0, 8)}.bin`);
-    setDownloadLocked(result === 'auth');
-  };
+  const items = useMemo(() => (Array.isArray(data?.items) ? data!.items : []), [data]);
+  const filtered = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    if (!s) return items;
+    return items.filter((p) =>
+      [p.source_ip, p.url, p.sha256, p.file_type].filter(Boolean).some((v) => String(v).toLowerCase().includes(s))
+    );
+  }, [items, q]);
 
-  const fetchPayloads = () => {
-    setLoading(true);
-    secureFetch(`${API_BASE_URL}/api/v1/telemetry/payloads`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { items: PayloadItem[] } | null) => {
-        if (data && Array.isArray(data.items)) {
-          setPayloads(data.items);
-        }
-      })
-      .catch((err) => console.warn('Payloads fetch warning:', err))
-      .finally(() => {
-        setLoading(false);
-        setHasLoaded(true);
-      });
-  };
-
-  useVisiblePolling(fetchPayloads, 10000);
-
-  const handleCopy = (text: string, id: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
-  };
-
-  const handleInspect = (p: PayloadItem) => {
-    setInspectModalOpen(true);
-    setInspectLoading(true);
-    setInspectData(null);
-    setInspectTab('hex');
-
-    secureFetch(`${API_BASE_URL}/api/v1/telemetry/payloads/inspect?id=${p.id || p.sha256}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: PayloadInspection | null) => {
-        if (data) {
-          setInspectData(data);
-          if (data.raw_script) {
-            setInspectTab('script');
-          }
-        }
-      })
-      .catch((err) => console.warn('Inspect error:', err))
-      .finally(() => setInspectLoading(false));
-  };
-
-  const filteredPayloads = payloads.filter(
-    (p) =>
-      p.source_ip.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (p.url && p.url.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      (p.sha256 && p.sha256.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      (p.file_path && p.file_path.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      (p.file_type && p.file_type.toLowerCase().includes(searchTerm.toLowerCase()))
-  );
-
-  const totalSize = payloads.reduce((acc, curr) => acc + (curr.size_bytes || 0), 0);
-  const uniqueHashes = new Set(payloads.map((p) => p.sha256).filter(Boolean)).size;
-
-  const formatSize = (bytes: number) => {
-    if (!bytes || bytes === 0) return '0.0 KB';
-    if (bytes >= 1024 * 1024) {
-      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-    }
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  };
-
-  const filteredIOCs = inspectData?.extracted_iocs.filter((s) =>
-    s.toLowerCase().includes(iocSearch.toLowerCase())
-  ) || [];
+  const unique = useMemo(() => new Set(items.map((p) => p.sha256).filter(Boolean)).size, [items]);
+  const hosts = useMemo(() => new Set(items.map((p) => hostOf(p.url)).filter(Boolean)).size, [items]);
+  const bytes = useMemo(() => {
+    const seen = new Map<string, number>();
+    for (const p of items) if (p.sha256) seen.set(p.sha256, p.size_bytes || 0);
+    return [...seen.values()].reduce((a, b) => a + b, 0);
+  }, [items]);
 
   return (
-    <div className="space-y-6 w-full max-w-7xl mx-auto pb-12">
-      {downloadLocked && (
-        <LockedNotice message="Downloading captured malware requires the operator key." />
-      )}
-      {/* Top Banner */}
-      <div className="hud-card p-6 sm:p-8 border-l-4 border-l-purple-500">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <span className="p-1.5 rounded-lg bg-purple-500/10 border border-purple-400/30 text-purple-300">
-                <FileCode className="w-5 h-5" />
-              </span>
-              <span className="text-xs font-mono font-bold tracking-widest text-purple-300 uppercase">
-                BINARY STATIC ANALYSIS &amp; MALWARE DISCOVERY
-              </span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              Captured Attack Payloads &amp; Dropper Artifacts
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-400 max-w-2xl leading-relaxed font-mono">
-              Intercepted botnet binaries, droppers, and post-exploitation scripts quarantined directly from honeypot ingress sessions. Inspect hex structures, extracted IOCs, and SHA256 checksums.
+    <Page>
+      <PageHeader
+        eyebrow="Malware"
+        icon={<Biohazard className="h-3.5 w-3.5" />}
+        title="Malware attackers tried to install"
+        description="After breaking in, most bots immediately download a program: usually a crypto miner or a botnet client that turns the server into another attacker. The honeypot lets the download happen, then locks the file away so it never runs. Here's what was caught."
+        actions={
+          <Button onClick={reload} disabled={refreshing}>
+            <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
+        }
+      />
+
+      {error && <ErrorNotice onRetry={reload}>{error}</ErrorNotice>}
+
+      <StatGrid>
+        <Stat label="Download attempts" value={fmtNum(items.length)} tone="red" icon={<Download className="h-4 w-4" />} loading={loading} />
+        <Stat label="Different files" value={fmtNum(unique)} tone="violet" icon={<FileCode className="h-4 w-4" />} loading={loading} />
+        <Stat label="Malware servers" value={fmtNum(hosts)} tone="amber" icon={<Server className="h-4 w-4" />} hint="Where files came from" loading={loading} />
+        <Stat label="Stored safely" value={fmtBytes(bytes)} icon={<HardDrive className="h-4 w-4" />} loading={loading} />
+      </StatGrid>
+
+      <div className="flex items-start gap-3 rounded-xl border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-sm text-amber-100/90">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+        <p>
+          These are real, working malware samples. Web addresses are shown “defanged” (hxxp, [.]) so they can't be clicked by
+          accident. Downloading the raw files is limited to the site owner.
+        </p>
+      </div>
+
+      <Panel
+        title="Captured files"
+        subtitle="Newest first"
+        action={<SearchInput value={q} onChange={setQ} placeholder="Search hash, IP, URL…" className="hidden w-64 sm:block" />}
+        bodyClassName="p-0"
+      >
+        <div className="p-3 sm:hidden">
+          <SearchInput value={q} onChange={setQ} placeholder="Search hash, IP, URL…" />
+        </div>
+        {loading ? (
+          <div className="p-4">
+            <SkeletonRows rows={6} />
+          </div>
+        ) : filtered.length === 0 ? (
+          <EmptyState title={q ? 'No matches' : 'No malware caught yet'} icon={<Biohazard className="h-5 w-5" />}>
+            {q ? 'Try a different search.' : 'When an attacker downloads a file after breaking in, it will appear here.'}
+          </EmptyState>
+        ) : (
+          <ul className="divide-y divide-ink-700/60">
+            {filtered.slice(0, shown).map((p) => (
+              <li key={p.id}>
+                <button
+                  onClick={() => setInspect(p)}
+                  className="flex w-full flex-col gap-2 px-4 py-3.5 text-left transition-colors hover:bg-ink-800/50 sm:flex-row sm:items-center sm:gap-4"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <span className="rounded-lg bg-violet-400/10 p-2 text-violet-300">
+                      <FileCode className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate font-mono text-sm font-semibold text-white">{fileName(p)}</span>
+                        {p.size_bytes > 0 ? <Badge>{fmtBytes(p.size_bytes)}</Badge> : <Badge tone="amber">link only</Badge>}
+                      </div>
+                      <div className="truncate font-mono text-xs text-slate-500">{defang(p.url) || p.file_path || '—'}</div>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-4 pl-11 text-xs text-slate-500 sm:pl-0">
+                    <span className="font-mono text-slate-400">{p.source_ip}</span>
+                    <span title={fmtDateTime(p.timestamp)}>{fmtAgo(p.timestamp)}</span>
+                    <span className="font-medium text-cyan-300">Details</span>
+                  </div>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="pb-4">
+          <ShowMore shown={shown} total={filtered.length} onMore={() => setShown((s) => s + PAGE)} />
+        </div>
+      </Panel>
+
+      {inspect && <InspectSheet item={inspect} onClose={() => setInspect(null)} />}
+    </Page>
+  );
+}
+
+type SheetTab = 'overview' | 'script' | 'hex' | 'iocs';
+
+function InspectSheet({ item, onClose }: { item: PayloadItem; onClose: () => void }) {
+  const isOperator = useHasApiKey();
+  const [data, setData] = useState<Inspection | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [tab, setTab] = useState<SheetTab>('overview');
+  const [copied, setCopied] = useState<string | null>(null);
+  const [dl, setDl] = useState<'idle' | 'busy' | 'auth' | 'error'>('idle');
+
+  useEffect(() => {
+    secureFetch(`${API_BASE_URL}/api/v1/telemetry/payloads/inspect?id=${encodeURIComponent(item.id || item.sha256 || '')}`)
+      .then((r) => {
+        if (!r.ok) throw new Error(`Couldn't load details (HTTP ${r.status}).`);
+        return r.json();
+      })
+      .then(setData)
+      .catch((e: Error) => setErr(e.message));
+  }, [item]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [onClose]);
+
+  const copy = (t: string, id: string) => {
+    navigator.clipboard.writeText(t);
+    setCopied(id);
+    setTimeout(() => setCopied(null), 1500);
+  };
+
+  const sha = data?.sha256 || item.sha256 || '';
+  const download = async () => {
+    setDl('busy');
+    const r = await downloadWithAuth(
+      `${API_BASE_URL}/api/v1/telemetry/payloads/download?sha256=${encodeURIComponent(sha)}`,
+      `malware-${sha.slice(0, 12)}.bin`
+    );
+    setDl(r === 'ok' ? 'idle' : r);
+  };
+
+  const tabs: { id: SheetTab; label: string }[] = [
+    { id: 'overview', label: 'Overview' },
+    ...(data?.raw_script ? [{ id: 'script' as const, label: 'Script' }] : []),
+    { id: 'hex', label: data?.is_binary ? 'Hex' : 'Raw' },
+    { id: 'iocs', label: `Indicators${data ? ` (${data.extracted_iocs?.length || 0})` : ''}` },
+  ];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Malware details"
+    >
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-2xl border border-ink-600 bg-ink-900 shadow-2xl sm:rounded-2xl">
+        <div className="flex items-start justify-between gap-3 border-b border-ink-700 px-5 py-4">
+          <div className="min-w-0">
+            <p className="text-xs font-medium uppercase tracking-wider text-violet-300">Malware sample</p>
+            <h2 className="mt-1 truncate font-mono text-lg font-semibold text-white">{fileName(item)}</h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Dropped by <span className="font-mono text-slate-300">{item.source_ip}</span> · {fmtDateTime(item.timestamp)}
             </p>
           </div>
-
-          <div className="flex items-center gap-3 self-start lg:self-auto">
-            <button
-              onClick={fetchPayloads}
-              disabled={loading}
-              className="p-2.5 rounded-xl bg-[#0d1117] hover:bg-[#1e2638] border border-[#1e2638] text-slate-300 hover:text-white transition-all flex items-center gap-2 disabled:opacity-50"
-            >
-              <RefreshCw className={`w-4 h-4 text-purple-400 ${loading ? 'animate-spin' : ''}`} />
-              <span className="text-xs font-mono text-slate-300">Sync Payloads</span>
-            </button>
-          </div>
+          <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-ink-800 hover:text-white" aria-label="Close">
+            <X className="h-5 w-5" />
+          </button>
         </div>
 
-        {/* Metrics Row */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-6 pt-6 border-t border-[#1e2638]">
-          <div className="p-4 rounded-xl bg-[#06080d]/80 border border-[#1e2638] flex items-center gap-4">
-            <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400">
-              <Download className="w-6 h-6" />
-            </div>
-            <div>
-              <span className="text-xs font-mono uppercase text-slate-400 block">Total Captured Artifacts</span>
-              <strong className="text-2xl font-black text-white font-mono">{payloads.length}</strong>
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl bg-[#06080d]/80 border border-[#1e2638] flex items-center gap-4">
-            <div className="p-3 rounded-xl bg-[#00f0ff]/10 border border-[#00f0ff]/20 text-[#00f0ff]">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
-            <div>
-              <span className="text-xs font-mono uppercase text-slate-400 block">Unique SHA256 Hashes</span>
-              <strong className="text-2xl font-black text-[#00f0ff] font-mono">{uniqueHashes}</strong>
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl bg-[#06080d]/80 border border-[#1e2638] flex items-center gap-4">
-            <div className="p-3 rounded-xl bg-[#00ff9d]/10 border border-[#00ff9d]/20 text-[#00ff9d]">
-              <HardDrive className="w-6 h-6" />
-            </div>
-            <div>
-              <span className="text-xs font-mono uppercase text-slate-400 block">Total Ingested Volume</span>
-              <strong className="text-2xl font-black text-[#00ff9d] font-mono">
-                {formatSize(totalSize)}
-              </strong>
-            </div>
-          </div>
+        <div className="border-b border-ink-700 px-5 py-3">
+          <Tabs<SheetTab> value={tab} onChange={setTab} tabs={tabs} />
         </div>
-      </div>
 
-      {/* Filter / Search */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="relative w-full max-w-md">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-          <input
-            type="text"
-            placeholder="Filter by IP, URL, SHA256 hash, or file type..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 rounded-xl bg-[#0d1117] border border-[#1e2638] text-xs font-mono text-slate-200 placeholder-slate-500 focus:outline-none focus:border-purple-400"
-          />
-        </div>
-        <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
-          Showing {filteredPayloads.length} of {payloads.length} Captured Artifacts
-        </span>
-      </div>
-
-      {/* Payloads Table */}
-      <div className="hud-card overflow-hidden shadow-2xl">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs font-mono">
-            <thead className="bg-[#06080d]/80 text-slate-400 border-b border-[#1e2638] uppercase text-[10px] tracking-wider">
-              <tr>
-                <th className="p-4">Timestamp</th>
-                <th className="p-4">Attacker IP</th>
-                <th className="p-4">File Type &amp; Classification</th>
-                <th className="p-4">SHA256 Signature</th>
-                <th className="p-4 text-right">Size</th>
-                <th className="p-4 text-center">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#1e2638]/60 text-slate-300">
-              {filteredPayloads.length > 0 ? (
-                filteredPayloads.map((p) => (
-                  <tr key={p.id} className="hover:bg-[#1e2638]/40 transition-colors">
-                    <td className="p-4 text-slate-400 whitespace-nowrap text-[11px]">
-                      {p.timestamp ? new Date(p.timestamp).toLocaleString() : 'N/A'}
-                    </td>
-                    <td className="p-4 font-bold text-cyan-300 whitespace-nowrap">{p.source_ip}</td>
-                    <td className="p-4 max-w-xs">
-                      <span className={`inline-block px-2 py-0.5 rounded text-[11px] font-semibold border ${
-                        p.size_bytes > 1000000
-                          ? 'bg-rose-500/10 text-rose-300 border-rose-500/30'
-                          : p.size_bytes > 0
-                          ? 'bg-purple-500/10 text-purple-300 border-purple-500/30'
-                          : 'bg-slate-800 text-slate-400 border-slate-700'
-                      }`}>
-                        {p.file_type || (p.size_bytes > 0 ? 'ELF Binary Artifact' : 'Network Transfer')}
-                      </span>
-                      {p.url && (
-                        <div className="text-[10px] text-slate-500 truncate mt-0.5" title={p.url}>
-                          Vector: {p.url}
-                        </div>
-                      )}
-                    </td>
-                    <td className="p-4 max-w-xs">
-                      {p.sha256 ? (
-                        <div className="flex items-center gap-2">
-                          <span className="truncate text-slate-400 font-mono text-[11px] bg-[#06080d] px-2 py-0.5 rounded border border-[#1e2638]" title={p.sha256}>
-                            {p.sha256.slice(0, 16)}...
-                          </span>
-                          <button
-                            onClick={() => handleCopy(p.sha256!, p.id)}
-                            className="p-1 rounded hover:bg-[#1e2638] text-slate-400 hover:text-white"
-                            title="Copy Full SHA256"
-                          >
-                            {copiedId === p.id ? (
-                              <Check className="w-3.5 h-3.5 text-[#00ff9d]" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-slate-500 italic">Pending Hash</span>
-                      )}
-                    </td>
-                    <td className="p-4 whitespace-nowrap text-right font-bold text-white">
-                      {formatSize(p.size_bytes)}
-                    </td>
-                    <td className="p-4 text-center">
-                      <div className="flex items-center justify-center gap-2">
-                        <button
-                          onClick={() => handleInspect(p)}
-                          className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/40 text-purple-300 font-mono text-xs font-bold transition-all hover:scale-105"
-                          title="Deep Static Forensics & Hex Dump"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>Inspect</span>
-                        </button>
-
-                        {p.sha256 && (
-                          <button
-                            type="button"
-                            onClick={() => handleDownload(p.sha256!)}
-                            className="p-1.5 rounded-lg bg-[#06080d] hover:bg-[#1e2638] border border-[#1e2638] text-slate-400 hover:text-white transition-all"
-                            title="Download Raw Quarantined Binary"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={6} className="p-8 text-center text-slate-500 italic">
-                    {hasLoaded
-                      ? searchTerm
-                        ? `No payloads match "${searchTerm}".`
-                        : 'No malware payloads captured yet. HoneyTrace is monitoring ingress download streams...'
-                      : 'Loading captured payloads...'}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Deep Payload Static Forensics Modal */}
-      {inspectModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
-          <div className="hud-card max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-purple-500/40 shadow-2xl">
-            {/* Modal Header */}
-            <div className="p-5 border-b border-[#1e2638] flex items-center justify-between bg-[#0d1117]">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-purple-500/10 border border-purple-500/30 text-purple-300">
-                  <FileCode className="w-6 h-6" />
+        <div className="flex-1 overflow-y-auto px-5 py-4">
+          {err ? (
+            <ErrorNotice>{err}</ErrorNotice>
+          ) : !data ? (
+            <div className="space-y-3">
+              <Skeleton className="h-5 w-2/3" />
+              <Skeleton className="h-5 w-1/2" />
+              <Skeleton className="h-32 w-full" />
+            </div>
+          ) : tab === 'overview' ? (
+            <dl className="space-y-4 text-sm">
+              <HashRow label="SHA-256" value={sha} copied={copied === 'sha'} onCopy={() => copy(sha, 'sha')} />
+              {data.md5 && <HashRow label="MD5" value={data.md5} copied={copied === 'md5'} onCopy={() => copy(data.md5, 'md5')} />}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <dt className="text-xs text-slate-500">Type</dt>
+                  <dd className="mt-0.5 text-slate-200">{data.file_type || 'Unknown'}</dd>
                 </div>
                 <div>
-                  <h3 className="text-sm sm:text-base font-mono font-bold text-white uppercase flex items-center gap-2">
-                    <span>Static Malware Analysis &amp; Hex Inspector</span>
-                    {inspectData?.file_type && (
-                      <span className="text-[10px] px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/40">
-                        {inspectData.magic_bytes}
-                      </span>
-                    )}
-                  </h3>
-                  <div className="text-xs font-mono text-slate-400 flex items-center gap-3 mt-0.5">
-                    <span>IP: <strong className="text-cyan-300">{inspectData?.source_ip || 'Unknown'}</strong></span>
-                    <span>•</span>
-                    <span>Size: <strong className="text-white">{formatSize(inspectData?.size_bytes || 0)}</strong></span>
-                  </div>
+                  <dt className="text-xs text-slate-500">Size</dt>
+                  <dd className="mt-0.5 text-slate-200">{data.size_bytes ? fmtBytes(data.size_bytes) : 'Not stored (link only)'}</dd>
                 </div>
+                {data.magic_bytes && (
+                  <div className="col-span-2">
+                    <dt className="text-xs text-slate-500">First bytes</dt>
+                    <dd className="mt-0.5 font-mono text-xs text-slate-300">{data.magic_bytes}</dd>
+                  </div>
+                )}
               </div>
-
-              <div className="flex items-center gap-2">
-                {inspectData?.sha256 && (
+              {item.url && (
+                <div>
+                  <dt className="text-xs text-slate-500">Downloaded from (defanged)</dt>
+                  <dd className="mt-0.5 break-all font-mono text-xs text-amber-200">{defang(item.url)}</dd>
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2 pt-1">
+                {sha && (
                   <a
-                    href={`https://www.virustotal.com/gui/file/${inspectData.sha256}`}
+                    href={`https://www.virustotal.com/gui/file/${encodeURIComponent(sha)}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#06080d] hover:bg-[#1e2638] border border-[#1e2638] text-slate-300 hover:text-white text-xs font-mono"
+                    className="inline-flex items-center gap-2 rounded-xl border border-ink-600 bg-ink-800 px-3.5 py-2 text-sm text-slate-200 hover:bg-ink-700"
                   >
-                    <span>VirusTotal</span>
-                    <ExternalLink className="w-3 h-3 text-cyan-400" />
+                    Check on VirusTotal <ExternalLink className="h-3.5 w-3.5" />
                   </a>
                 )}
-                <button
-                  onClick={() => setInspectModalOpen(false)}
-                  className="text-slate-400 hover:text-white font-mono text-sm px-2 py-1"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-
-            {/* Checksums Bar */}
-            <div className="p-3 px-5 bg-[#06080d]/90 border-b border-[#1e2638] font-mono text-xs text-slate-300 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-2 truncate">
-                <span className="text-slate-500 text-[10px] uppercase font-bold">SHA256:</span>
-                <code className="text-purple-300 text-[11px] truncate max-w-sm sm:max-w-md">{inspectData?.sha256 || 'N/A'}</code>
-                {inspectData?.sha256 && (
-                  <button
-                    onClick={() => handleCopy(inspectData.sha256, 'modal-sha')}
-                    className="p-1 text-slate-500 hover:text-white"
-                  >
-                    {copiedId === 'modal-sha' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                  </button>
+                {isOperator ? (
+                  <Button variant="danger" onClick={download} disabled={dl === 'busy' || !sha || !data.size_bytes}>
+                    <Download className="h-4 w-4" />
+                    {dl === 'busy' ? 'Downloading…' : 'Download sample'}
+                  </Button>
+                ) : (
+                  <>
+                    <span className="inline-flex items-center gap-2 rounded-xl border border-ink-700 px-3.5 py-2 text-sm text-slate-500">
+                      <Lock className="h-4 w-4" /> Raw download is owner-only
+                    </span>
+                    <OperatorKeyButton />
+                  </>
                 )}
               </div>
-
-              {inspectData?.md5 && (
-                <div className="flex items-center gap-2">
-                  <span className="text-slate-500 text-[10px] uppercase font-bold">MD5:</span>
-                  <code className="text-slate-300 text-[11px]">{inspectData.md5}</code>
+              {dl === 'auth' && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <ErrorNotice>The owner key is missing or wrong.</ErrorNotice>
+                  <OperatorKeyButton />
                 </div>
               )}
-            </div>
-
-            {/* Forensics Navigation Tabs */}
-            <div className="p-2.5 bg-[#0d1117] border-b border-[#1e2638] flex items-center justify-between gap-3">
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => setInspectTab('hex')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition-all ${
-                    inspectTab === 'hex'
-                      ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40 shadow-sm'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  <Terminal className="w-3.5 h-3.5" />
-                  <span>Hex Dump &amp; Magic Bytes</span>
-                </button>
-
-                <button
-                  onClick={() => setInspectTab('iocs')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition-all ${
-                    inspectTab === 'iocs'
-                      ? 'bg-[#00f0ff]/20 text-[#00f0ff] border border-[#00f0ff]/40 shadow-sm'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  <Zap className="w-3.5 h-3.5" />
-                  <span>Extracted Strings &amp; IOCs ({inspectData?.extracted_iocs.length || 0})</span>
-                </button>
-
-                {inspectData?.raw_script && (
-                  <button
-                    onClick={() => setInspectTab('script')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition-all ${
-                      inspectTab === 'script'
-                        ? 'bg-[#00ff9d]/20 text-[#00ff9d] border border-[#00ff9d]/40 shadow-sm'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>Raw Script Content</span>
-                  </button>
-                )}
-              </div>
-
-              {inspectTab === 'iocs' && (
-                <div className="relative w-48">
-                  <Search className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
-                  <input
-                    type="text"
-                    placeholder="Filter strings..."
-                    value={iocSearch}
-                    onChange={(e) => setIocSearch(e.target.value)}
-                    className="w-full pl-7 pr-2 py-1 rounded bg-[#06080d] border border-[#1e2638] text-[11px] font-mono text-slate-200 placeholder-slate-500 focus:outline-none"
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Modal Body Content */}
-            <div className="p-4 overflow-y-auto flex-1 bg-black font-mono text-xs">
-              {inspectLoading ? (
-                <div className="flex flex-col items-center justify-center py-20 text-slate-400 gap-3">
-                  <RefreshCw className="w-6 h-6 animate-spin text-purple-400" />
-                  <span>Analyzing payload binary headers and extracting string signatures...</span>
-                </div>
-              ) : inspectTab === 'hex' ? (
-                <div className="space-y-2">
-                  <div className="text-[11px] text-slate-500 flex items-center gap-2">
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Quarantined binary header dump (first 2,048 bytes disassembled):</span>
-                  </div>
-                  <pre className="p-4 rounded-xl bg-[#06080d] border border-[#1e2638] text-purple-300 overflow-x-auto text-[11px] leading-relaxed font-mono selection:bg-purple-500/30 selection:text-white">
-                    {inspectData?.hex_dump || 'No hex dump available.'}
-                  </pre>
-                </div>
-              ) : inspectTab === 'iocs' ? (
-                <div className="space-y-2">
-                  <div className="text-[11px] text-slate-400">
-                    Printable ASCII strings extracted from binary (C2 paths, library hooks, commands):
-                  </div>
-                  <div className="p-3 rounded-xl bg-[#06080d] border border-[#1e2638] max-h-[400px] overflow-y-auto divide-y divide-slate-900">
-                    {filteredIOCs.length > 0 ? (
-                      filteredIOCs.map((ioc, idx) => (
-                        <div key={idx} className="py-1 px-2 hover:bg-[#1e2638]/40 rounded flex items-center justify-between text-[11px]">
-                          <span className="text-slate-500 text-[10px] mr-3">{idx + 1}.</span>
-                          <span className="text-cyan-300 font-semibold flex-1 break-all">{ioc}</span>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="text-center py-12 text-slate-500">No matching IOC strings found.</div>
-                    )}
-                  </div>
-                </div>
+              {dl === 'error' && <ErrorNotice>The download failed. The file may not be stored on the server.</ErrorNotice>}
+            </dl>
+          ) : tab === 'script' ? (
+            <Code text={data.raw_script || ''} />
+          ) : tab === 'hex' ? (
+            <Code text={data.hex_dump || 'Nothing to show.'} />
+          ) : (
+            <div className="space-y-1.5">
+              <p className="mb-3 text-sm text-slate-400">
+                Addresses, URLs and hashes pulled out of the file. Security teams use these “indicators of compromise” to spot the
+                same attack elsewhere.
+              </p>
+              {(data.extracted_iocs || []).length === 0 ? (
+                <EmptyState title="No indicators found" />
               ) : (
-                <div className="space-y-2">
-                  <pre className="p-4 rounded-xl bg-[#06080d] border border-[#1e2638] text-[#00ff9d] overflow-x-auto text-xs leading-relaxed font-mono">
-                    {inspectData?.raw_script || 'No plaintext script available.'}
-                  </pre>
-                </div>
+                data.extracted_iocs.map((ioc) => (
+                  <div key={ioc} className="flex items-center gap-2 rounded-lg border border-ink-700 bg-ink-950/50 px-3 py-2">
+                    <code className="min-w-0 flex-1 break-all font-mono text-xs text-slate-200">{defang(ioc)}</code>
+                    <button onClick={() => copy(ioc, ioc)} className="text-slate-500 hover:text-white" aria-label="Copy">
+                      {copied === ioc ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Copy className="h-3.5 w-3.5" />}
+                    </button>
+                  </div>
+                ))
               )}
             </div>
-
-            {/* Modal Footer */}
-            <div className="p-3.5 bg-[#0d1117] border-t border-[#1e2638] flex items-center justify-between font-mono text-xs text-slate-400">
-              <span className="text-[11px]">HoneyTrace Quarantined Sandbox Storage</span>
-              {inspectData?.sha256 && (
-                <button
-                  type="button"
-                  onClick={() => handleDownload(inspectData!.sha256!)}
-                  className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-gradient-to-r from-purple-500/20 to-[#00f0ff]/20 hover:from-purple-500/30 hover:to-[#00f0ff]/30 border border-purple-500/40 text-white font-bold transition-all"
-                >
-                  <Download className="w-3.5 h-3.5 text-purple-400" />
-                  <span>Download Quarantined File</span>
-                </button>
-              )}
-            </div>
-          </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
+  );
+}
+
+function HashRow({ label, value, copied, onCopy }: { label: string; value: string; copied: boolean; onCopy: () => void }) {
+  return (
+    <div>
+      <dt className="text-xs text-slate-500">{label}</dt>
+      <dd className="mt-0.5 flex items-start gap-2">
+        <code className="min-w-0 flex-1 break-all font-mono text-xs text-slate-200">{value || '—'}</code>
+        {value && (
+          <button onClick={onCopy} className="shrink-0 text-slate-500 hover:text-white" aria-label={`Copy ${label}`}>
+            {copied ? <Check className="h-4 w-4 text-emerald-300" /> : <Copy className="h-4 w-4" />}
+          </button>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+function Code({ text }: { text: string }) {
+  return (
+    <pre className="max-h-[55dvh] overflow-auto rounded-xl border border-ink-700 bg-[#05070a] p-4 font-mono text-xs leading-relaxed text-emerald-300">
+      {text}
+    </pre>
   );
 }
