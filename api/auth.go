@@ -206,9 +206,10 @@ func NewIPRateLimiter(requestsPerMinute int, burstCapacity int) *IPRateLimiter {
 
 // Global rate limiters
 var (
-	GeneralRateLimiter = NewIPRateLimiter(120, 30) // 120 req/min for general telemetry
-	AIRateLimiter      = NewIPRateLimiter(15, 5)   // 15 req/min for expensive AI queries
-	IntelRateLimiter   = NewIPRateLimiter(60, 25)  // 60 req/min for AbuseIPDB / GreyNoise lookups (quota-limited)
+	GeneralRateLimiter  = NewIPRateLimiter(120, 30) // 120 req/min for general telemetry
+	AIRateLimiter       = NewIPRateLimiter(15, 5)   // 15 req/min for expensive AI queries
+	PublicAIRateLimiter = NewIPRateLimiter(6, 3)    // 6 req/min per visitor for public AI chat / triage
+	IntelRateLimiter    = NewIPRateLimiter(60, 25)  // 60 req/min for AbuseIPDB / GreyNoise lookups (quota-limited)
 )
 
 // getClientIP extracts the real client IP. Proxy headers are only honoured when

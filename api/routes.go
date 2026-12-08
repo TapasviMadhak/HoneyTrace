@@ -55,8 +55,8 @@ func Register(mux *http.ServeMux, store *Store, ai *AIService, abuse *AbuseClien
 
 	// Session Recordings
 	mux.HandleFunc("/api/v1/telemetry/sessions/recordings", RateLimit(GeneralRateLimiter, RequireGeneralAuth(routes.sessionsRecordings)))
-	// Sensitive Keystroke Replay (Strict Master Auth)
-	mux.HandleFunc("/api/v1/telemetry/sessions/replay", RateLimit(GeneralRateLimiter, RequireMasterAuth(routes.sessionsReplay)))
+	// Public: visitors can watch what attackers typed. Recordings are read-only.
+	mux.HandleFunc("/api/v1/telemetry/sessions/replay", RateLimit(GeneralRateLimiter, RequireGeneralAuth(routes.sessionsReplay)))
 
 	// Threat Intelligence Endpoints
 	mux.HandleFunc("/api/v1/telemetry/ip-intel", RateLimit(IntelRateLimiter, RequireGeneralAuth(routes.ipIntelTelemetry)))
@@ -64,10 +64,11 @@ func Register(mux *http.ServeMux, store *Store, ai *AIService, abuse *AbuseClien
 	mux.HandleFunc("/api/v1/telemetry/radar", RateLimit(IntelRateLimiter, RequireGeneralAuth(routes.threatRadarTelemetry)))
 
 	// AI SOC Analyst & Threat Intelligence Console (Strict Master Auth + Strict AI Rate Limiting)
-	// Cached briefing is public; generating a new one (Groq call) checks the master key inside the handler.
-	mux.HandleFunc("/api/v1/ai/summary", RateLimit(AIRateLimiter, RequireGeneralAuth(routes.aiExecutiveSummary)))
-	mux.HandleFunc("/api/v1/ai/triage", RateLimit(AIRateLimiter, RequireMasterAuth(routes.aiEventTriage)))
-	mux.HandleFunc("/api/v1/ai/chat", RateLimit(AIRateLimiter, RequireMasterAuth(routes.aiChat)))
+	// Cached briefing is public; anyone may refresh it at most every 30 min (operators any time).
+	mux.HandleFunc("/api/v1/ai/summary", RateLimit(AIRateLimiter, PublicAI(routes.aiExecutiveSummary)))
+	// Public AI: per-IP limit + shared daily budget (see aibudget.go). Operators bypass both.
+	mux.HandleFunc("/api/v1/ai/triage", RateLimit(AIRateLimiter, PublicAI(routes.aiEventTriage)))
+	mux.HandleFunc("/api/v1/ai/chat", RateLimit(AIRateLimiter, PublicAI(routes.aiChat)))
 	// Playbook is built from stats only (no LLM call), so it is safe to serve publicly.
 	mux.HandleFunc("/api/v1/ai/playbook", RateLimit(AIRateLimiter, RequireGeneralAuth(routes.aiPlaybook)))
 }
@@ -524,31 +525,30 @@ func (r Routes) aiExecutiveSummary(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	force := req.URL.Query().Get("force") == "true"
 
-	// Check triage_cache if not forced
-	if !force {
-		var cachedReport string
-		var updatedAt string
-		err := r.store.db.QueryRow("SELECT summary, updated_at FROM triage_cache WHERE event_id = 'executive_threat_report'").Scan(&cachedReport, &updatedAt)
-		if err == nil && cachedReport != "" {
-			writeJSON(w, http.StatusOK, map[string]any{
-				"report":     cachedReport,
-				"updated_at": updatedAt,
-				"cached":     true,
-			})
-			return
-		}
+	var cachedReport, updatedAt string
+	_ = r.store.db.QueryRow("SELECT summary, updated_at FROM triage_cache WHERE event_id = 'executive_threat_report'").Scan(&cachedReport, &updatedAt)
+	cacheAge := time.Duration(1<<62 - 1)
+	if t, err := time.Parse(time.RFC3339, updatedAt); err == nil {
+		cacheAge = time.Since(t)
 	}
 
-	// Generating a fresh report spends LLM quota: operators only.
-	if !GlobalAuth.MasterConfigured() || !GlobalAuth.IsAuthorized(req, true) {
-		writeJSON(w, http.StatusUnauthorized, map[string]any{
-			"error":   "Unauthorized",
-			"message": "Generating a new AI briefing requires the HoneyTrace operator key.",
+	// Serve the cached briefing unless a refresh is asked for and allowed.
+	// Visitors can refresh once it is 30 minutes old; operators any time.
+	refreshAllowed := force && (isOperator(req) || cacheAge > 30*time.Minute)
+	if cachedReport != "" && !refreshAllowed {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"report":     cachedReport,
+			"updated_at": updatedAt,
+			"cached":     true,
 		})
 		return
 	}
+
 	if r.ai == nil {
 		http.Error(w, "AI service not configured", http.StatusServiceUnavailable)
+		return
+	}
+	if !spendPublicAI(w, req) {
 		return
 	}
 
@@ -598,24 +598,58 @@ func (r Routes) aiEventTriage(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	// Check if already in DB
-	if reqBody.EventID != "" && reqBody.SourceIP == "" {
+	operator := isOperator(req)
+
+	// Visitors can only triage real captured events, by ID. Client-supplied
+	// fields are ignored so the endpoint can't be used as a free LLM proxy.
+	if !operator || (reqBody.EventID != "" && reqBody.SourceIP == "") {
+		if reqBody.EventID == "" || len(reqBody.EventID) > 128 {
+			http.Error(w, "event_id is required", http.StatusBadRequest)
+			return
+		}
 		var ev Event
 		var tsStr string
-		_ = r.store.db.QueryRow("SELECT id, timestamp, source_ip, username, password, event_type, raw_json FROM events WHERE id = ?", reqBody.EventID).Scan(
+		err := r.store.db.QueryRow("SELECT id, timestamp, source_ip, username, password, event_type, raw_json FROM events WHERE id = ?", reqBody.EventID).Scan(
 			&ev.ID, &tsStr, &ev.SourceIP, &ev.Username, &ev.Password, &ev.EventType, &ev.RawJSON,
 		)
+		if err != nil {
+			http.Error(w, "Event not found", http.StatusNotFound)
+			return
+		}
 		reqBody.SourceIP = ev.SourceIP
 		reqBody.Username = ev.Username
 		reqBody.Password = ev.Password
 		reqBody.EventType = ev.EventType
 		reqBody.RawJSON = ev.RawJSON
+		reqBody.Command = ""
+	}
+
+	// Triage notes are cached per event, so repeat views are free.
+	cacheKey := "triage:" + reqBody.EventID
+	if reqBody.EventID != "" {
+		var cached string
+		if err := r.store.db.QueryRow("SELECT summary FROM triage_cache WHERE event_id = ?", cacheKey).Scan(&cached); err == nil && cached != "" {
+			writeJSON(w, http.StatusOK, map[string]any{"event_id": reqBody.EventID, "triage": cached, "cached": true})
+			return
+		}
+	}
+
+	if !spendPublicAI(w, req) {
+		return
 	}
 
 	triage, err := r.ai.TriageSingleEvent(reqBody.EventID, reqBody.EventType, reqBody.SourceIP, reqBody.Username, reqBody.Password, reqBody.Command, reqBody.RawJSON)
 	if err != nil {
 		serverError(w, req, http.StatusBadGateway, "AI triage failed", err)
 		return
+	}
+
+	if reqBody.EventID != "" {
+		_, _ = r.store.db.Exec(`
+			INSERT INTO triage_cache (event_id, provider, summary, updated_at)
+			VALUES (?, 'groq', ?, ?)
+			ON CONFLICT(event_id) DO UPDATE SET summary = excluded.summary, updated_at = excluded.updated_at
+		`, cacheKey, triage, time.Now().UTC().Format(time.RFC3339))
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -792,8 +826,12 @@ func (r Routes) aiChat(w http.ResponseWriter, req *http.Request) {
    - Executed probe command: 'echo -e "\\x6F\\x6B"' ('ok' in hex) upon successful root authentication.
 `)
 
-	if reqBody.Context != "" {
+	if reqBody.Context != "" && isOperator(req) {
 		contextBuilder.WriteString("\nAdditional Context:\n" + reqBody.Context)
+	}
+
+	if !spendPublicAI(w, req) {
+		return
 	}
 
 	response, err := r.ai.ChatAssistantMultiTurn(reqBody.Message, reqBody.History, contextBuilder.String())
