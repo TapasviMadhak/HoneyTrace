@@ -22,6 +22,22 @@ interface BreachesData {
   items: BreachSession[];
 }
 
+const PAGE_SIZE = 30;
+
+function formatDuration(sec: number): string {
+  if (!sec || sec < 60) return `${sec || 0}s`;
+  const m = Math.floor(sec / 60);
+  if (m < 60) return `${m}m ${sec % 60}s`;
+  return `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+function formatWhen(iso?: string): string {
+  if (!iso) return 'N/A';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'N/A';
+  return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
 export default function Breaches() {
@@ -31,7 +47,9 @@ export default function Breaches() {
     items: [],
   });
   const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const fetchBreaches = () => {
     setLoading(true);
@@ -47,7 +65,10 @@ export default function Breaches() {
         }
       })
       .catch((err) => console.warn('Breaches fetch warning:', err))
-      .finally(() => setLoading(false));
+      .finally(() => {
+        setLoading(false);
+        setHasLoaded(true);
+      });
   };
 
   useEffect(() => {
@@ -126,8 +147,10 @@ export default function Breaches() {
               <KeyRound className="w-6 h-6" />
             </div>
             <div>
-              <span className="text-xs font-mono uppercase text-slate-400 block">Decoy Auth Successes</span>
-              <strong className="text-2xl font-black text-white font-mono">{data.items.length}</strong>
+              <span className="text-xs font-mono uppercase text-slate-400 block">Unique Intruder IPs</span>
+              <strong className="text-2xl font-black text-white font-mono">
+                {new Set(data.items.map((i) => i.source_ip)).size}
+              </strong>
             </div>
           </div>
 
@@ -146,23 +169,31 @@ export default function Breaches() {
       </div>
 
       {/* Filter / Search */}
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <input
           type="text"
           placeholder="Filter by IP, username, session ID, or location..."
           value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
+          onChange={(e) => {
+            setSearchTerm(e.target.value);
+            setVisibleCount(PAGE_SIZE);
+          }}
           className="w-full max-w-md px-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/60 text-xs font-mono text-slate-200 placeholder-slate-500 focus:outline-none focus:border-rose-400"
         />
         <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
-          Showing {filteredItems.length} of {data.items.length} Breaches
+          {filteredItems.length.toLocaleString()} of {data.breach_count.toLocaleString()} breaches
+          {data.breach_count > data.items.length ? ` (latest ${data.items.length} loaded)` : ''}
         </span>
       </div>
 
       {/* Breached Sessions Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {filteredItems.length > 0 ? (
-          filteredItems.map((sess) => (
+        {!hasLoaded ? (
+          Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="h-44 rounded-2xl bg-slate-900/40 border border-slate-800 animate-pulse" />
+          ))
+        ) : filteredItems.length > 0 ? (
+          filteredItems.slice(0, visibleCount).map((sess) => (
             <div
               key={sess.session_id}
               className="p-5 rounded-2xl bg-slate-900/60 border border-rose-500/30 hover:border-rose-500/60 transition-all shadow-xl backdrop-blur-xl space-y-4"
@@ -172,22 +203,22 @@ export default function Breaches() {
                   BREACH ISOLATED
                 </span>
                 <span className="text-xs font-mono text-slate-400">
-                  {sess.first_seen ? new Date(sess.first_seen).toLocaleTimeString() : 'N/A'}
+                  {formatWhen(sess.first_seen)}
                 </span>
               </div>
 
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Globe className="w-4 h-4 text-cyan-400" />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Globe className="w-4 h-4 text-cyan-400 flex-shrink-0" />
                     <strong className="text-sm font-mono text-white">{sess.source_ip}</strong>
                     {sess.city && (
-                      <span className="text-xs text-slate-400">({sess.city}, {sess.country_code})</span>
+                      <span className="text-xs text-slate-400 truncate">({sess.city}, {sess.country_code})</span>
                     )}
                   </div>
                   <AbuseBadge ip={sess.source_ip} />
                 </div>
-                <div className="text-xs font-mono text-slate-300">
+                <div className="text-xs font-mono text-slate-300 break-all">
                   auth: <code className="bg-slate-800 px-1.5 py-0.5 rounded text-emerald-400">{sess.username}</code>:<code>{sess.password || '***'}</code>
                 </div>
               </div>
@@ -195,7 +226,7 @@ export default function Breaches() {
               <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs font-mono">
                 <div className="flex items-center gap-1.5 text-slate-400">
                   <Clock className="w-3.5 h-3.5 text-amber-400" />
-                  <span>{sess.duration_sec}s in honeypot</span>
+                  <span>{formatDuration(sess.duration_sec)} in honeypot</span>
                 </div>
                 <div className="flex items-center gap-1.5 text-cyan-300 font-bold">
                   <Terminal className="w-3.5 h-3.5" />
@@ -206,10 +237,23 @@ export default function Breaches() {
           ))
         ) : (
           <div className="col-span-full p-8 rounded-2xl bg-slate-900/40 border border-slate-800 text-center text-slate-400 font-mono text-xs">
-            No honeypot infiltration breaches recorded yet. Waiting for decoy login events...
+            {searchTerm
+              ? `No breaches match "${searchTerm}".`
+              : 'No honeypot infiltration breaches recorded yet. Waiting for decoy login events...'}
           </div>
         )}
       </div>
+
+      {hasLoaded && filteredItems.length > visibleCount && (
+        <div className="flex justify-center">
+          <button
+            onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
+            className="px-4 py-2 rounded-xl bg-slate-900/80 border border-slate-700/60 hover:border-rose-400/60 text-xs font-mono text-slate-300 hover:text-white transition-all"
+          >
+            Show more ({(filteredItems.length - visibleCount).toLocaleString()} remaining)
+          </button>
+        </div>
+      )}
     </div>
   );
 }
