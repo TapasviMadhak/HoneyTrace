@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AttackArc, ThreatMarker } from '../components/CyberGlobe';
+import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import type { AttackArc, ThreatMarker } from '../components/CyberGlobe';
 import { hasApiKey, secureFetch } from '../api/client';
 
 export interface CountryStat {
@@ -59,10 +60,27 @@ export interface TelemetryStats {
   server_time?: string;
 }
 
+const regionNames = typeof Intl !== 'undefined' && 'DisplayNames' in Intl
+  ? new Intl.DisplayNames(['en'], { type: 'region' })
+  : null;
+
+// The API only knows ~20 country names and falls back to the raw ISO code
+// (e.g. "TR", "AR"). Resolve those client-side so every country reads properly.
+export function resolveCountryName(code?: string, name?: string): string {
+  const cc = (code || '').trim().toUpperCase();
+  if (name && name.trim() && name.trim().toUpperCase() !== cc) return name;
+  if (!cc) return name || 'Unknown';
+  try {
+    return regionNames?.of(cc) || cc;
+  } catch {
+    return cc;
+  }
+}
+
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 const DEFAULT_TARGET: [number, number] = [19.0760, 72.8777]; // Mumbai, India
 
-export function useTelemetry() {
+function useTelemetryState() {
   const [stats, setStats] = useState<TelemetryStats>({
     total_attempts: 0,
     total_attacks: 0,
@@ -86,6 +104,8 @@ export function useTelemetry() {
   const [countdown, setCountdown] = useState<number>(5);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastSyncTime, setLastSyncTime] = useState<string>('Syncing...');
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const [isOnline, setIsOnline] = useState<boolean | null>(null);
 
   const statsRef = useRef(stats);
   statsRef.current = stats;
@@ -116,13 +136,16 @@ export function useTelemetry() {
         .catch(() => null),
     ])
       .then(([statsData, globeData]) => {
+        setIsOnline(Boolean(statsData));
         // Retain previous state and merge without zeroing out existing non-zero values on network glitch
         if (statsData) {
           const totalAttempts = statsData.total_attempts ?? statsData.total_attacks ?? statsData.attempts ?? statsRef.current.total_attempts;
           const uniqueIps = statsData.unique_ips ?? statsRef.current.unique_ips;
           const totalCountries = statsData.total_countries ?? (statsData.by_country ? statsData.by_country.length : statsRef.current.total_countries);
           const breachCount = statsData.breach_count ?? statsData.total_breaches ?? statsRef.current.breach_count;
-          const byCountry = Array.isArray(statsData.by_country) && statsData.by_country.length > 0 ? statsData.by_country : statsRef.current.by_country;
+          const byCountry = Array.isArray(statsData.by_country) && statsData.by_country.length > 0
+            ? statsData.by_country.map((c: CountryStat) => ({ ...c, country_name: resolveCountryName(c.country_code, c.country_name) }))
+            : statsRef.current.by_country;
           const topIPs = (Array.isArray(statsData.top_source_ips) && statsData.top_source_ips.length > 0)
             ? statsData.top_source_ips
             : (Array.isArray(statsData.top_ips) && statsData.top_ips.length > 0 ? statsData.top_ips : statsRef.current.top_source_ips);
@@ -152,6 +175,7 @@ export function useTelemetry() {
           }));
 
           setLiveDelta(0);
+          setHasLoaded(true);
           setLastSyncTime(new Date().toLocaleTimeString());
         }
 
@@ -269,8 +293,27 @@ export function useTelemetry() {
     countdown,
     isRefreshing,
     lastSyncTime,
+    hasLoaded,
+    isOnline,
     fetchTelemetry,
   };
+}
+
+type TelemetryState = ReturnType<typeof useTelemetryState>;
+
+const TelemetryContext = createContext<TelemetryState | null>(null);
+
+// One shared poller + SSE connection for the whole app. Previously every
+// component calling useTelemetry() opened its own 5s poll and EventSource.
+export function TelemetryProvider({ children }: { children: ReactNode }) {
+  const value = useTelemetryState();
+  return createElement(TelemetryContext.Provider, { value }, children);
+}
+
+export function useTelemetry(): TelemetryState {
+  const ctx = useContext(TelemetryContext);
+  if (!ctx) throw new Error('useTelemetry must be used inside <TelemetryProvider>');
+  return ctx;
 }
 
 export default useTelemetry;

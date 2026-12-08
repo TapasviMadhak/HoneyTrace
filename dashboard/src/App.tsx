@@ -1,12 +1,13 @@
-import { useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import Globe from './routes/Globe';
-import Breaches from './routes/Breaches';
-import CapturedAttacks from './routes/CapturedAttacks';
-import Payloads from './routes/Payloads';
-import TerminalViewer from './routes/TerminalViewer';
-import Intel from './routes/Intel';
-import ThreatRadar from './routes/ThreatRadar';
+// Each page (and its heavy deps like three.js / recharts / markdown) loads on demand.
+const Globe = lazy(() => import('./routes/Globe'));
+const Breaches = lazy(() => import('./routes/Breaches'));
+const CapturedAttacks = lazy(() => import('./routes/CapturedAttacks'));
+const Payloads = lazy(() => import('./routes/Payloads'));
+const TerminalViewer = lazy(() => import('./routes/TerminalViewer'));
+const Intel = lazy(() => import('./routes/Intel'));
+const ThreatRadar = lazy(() => import('./routes/ThreatRadar'));
 import {
   Globe2,
   Terminal,
@@ -19,14 +20,38 @@ import {
   Zap,
   KeyRound,
   Crosshair,
+  Menu,
+  X,
 } from 'lucide-react';
 import HoneyTraceLogo from './components/HoneyTraceLogo';
 import useTelemetry from './hooks/useTelemetry';
 
 export default function App() {
   const location = useLocation();
-  const [isCollapsed, setIsCollapsed] = useState(false);
-  const { stats } = useTelemetry();
+  const [isCollapsed, setIsCollapsed] = useState(
+    () => typeof window !== 'undefined' && localStorage.getItem('honeytrace_sidebar_collapsed') === '1',
+  );
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const { stats, isOnline } = useTelemetry();
+
+  useEffect(() => {
+    localStorage.setItem('honeytrace_sidebar_collapsed', isCollapsed ? '1' : '0');
+  }, [isCollapsed]);
+
+  // Close the mobile drawer whenever the route changes.
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname]);
+
+  // On mobile the drawer always shows full labels.
+  const collapsed = isCollapsed && !mobileOpen;
+  const statusLabel = isOnline === null ? 'CHECKING' : isOnline ? 'ONLINE' : 'OFFLINE';
+  const statusClass = isOnline === false
+    ? 'bg-[#ff3366]/10 text-[#ff3366] border-[#ff3366]/30'
+    : isOnline === null
+      ? 'bg-slate-500/10 text-slate-400 border-slate-500/30'
+      : 'bg-[#00ff9d]/10 text-[#00ff9d] border-[#00ff9d]/30';
+  const dotClass = isOnline === false ? 'bg-[#ff3366]' : isOnline === null ? 'bg-slate-400' : 'bg-[#00ff9d]';
 
   const navItems = [
     { path: '/', label: '3D Threat Globe', shortLabel: 'Globe', icon: Globe2 },
@@ -40,7 +65,7 @@ export default function App() {
     },
     {
       path: '/wordlist',
-      label: 'Wordlist & Shell Scripts',
+      label: 'Wordlist & Scripts',
       shortLabel: 'Wordlist',
       icon: KeyRound,
       badge: 'DICT',
@@ -48,7 +73,7 @@ export default function App() {
     },
     {
       path: '/radar',
-      label: 'Threat Radar (IP Intel)',
+      label: 'Threat Radar',
       shortLabel: 'Radar',
       icon: Crosshair,
       badge: 'DUAL',
@@ -65,21 +90,47 @@ export default function App() {
       <div className="fixed inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-blue-950/20 via-[#06080d] to-[#06080d]" />
 
       {/* Collapsible Glass Cyber Sidebar */}
+      {/* Mobile top bar */}
+      <div className="md:hidden fixed top-0 inset-x-0 z-30 h-12 flex items-center justify-between px-3 bg-[#0d1117]/95 backdrop-blur-xl border-b border-[#1e2638]">
+        <button
+          onClick={() => setMobileOpen(true)}
+          className="p-1.5 rounded-lg border border-[#1e2638] text-slate-300 hover:text-white"
+          aria-label="Open navigation"
+        >
+          <Menu className="w-5 h-5" />
+        </button>
+        <Link to="/" className="flex items-center"><HoneyTraceLogo size={24} showText /></Link>
+        <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${dotClass}`} title={`Sensor ${statusLabel.toLowerCase()}`} />
+      </div>
+
+      {/* Mobile backdrop */}
+      {mobileOpen && (
+        <div className="md:hidden fixed inset-0 z-40 bg-black/60" onClick={() => setMobileOpen(false)} aria-hidden="true" />
+      )}
+
       <aside
-        className={`relative z-40 flex flex-col justify-between h-full bg-[#0d1117]/95 backdrop-blur-xl border-r border-[#1e2638] shadow-2xl transition-all duration-300 select-none ${
-          isCollapsed ? 'w-16' : 'w-64'
-        }`}
+        className={`fixed md:relative inset-y-0 left-0 z-50 md:z-40 flex flex-col justify-between h-full bg-[#0d1117]/95 backdrop-blur-xl border-r border-[#1e2638] shadow-2xl transition-all duration-300 select-none ${
+          mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+        } ${collapsed ? 'w-16' : 'w-64'}`}
       >
         {/* Top Sidebar Header */}
         <div className="p-3.5 border-b border-[#1e2638] flex items-center justify-between">
           <Link to="/" className="flex items-center overflow-hidden hover:opacity-90 transition-opacity">
-            <HoneyTraceLogo size={30} showText={!isCollapsed} />
+            <HoneyTraceLogo size={30} showText={!collapsed} />
           </Link>
+
+          <button
+            onClick={() => setMobileOpen(false)}
+            className="md:hidden p-1.5 rounded-lg bg-[#06080d] border border-[#1e2638] text-slate-400 hover:text-white"
+            aria-label="Close navigation"
+          >
+            <X className="w-4 h-4" />
+          </button>
 
           {/* Collapse Toggle Button */}
           <button
             onClick={() => setIsCollapsed(!isCollapsed)}
-            className="p-1.5 rounded-lg bg-[#06080d] hover:bg-[#1e2638] border border-[#1e2638] text-slate-400 hover:text-white transition-all flex-shrink-0"
+            className="hidden md:block p-1.5 rounded-lg bg-[#06080d] hover:bg-[#1e2638] border border-[#1e2638] text-slate-400 hover:text-white transition-all flex-shrink-0"
             title={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
           >
             {isCollapsed ? <ChevronRight className="w-4 h-4 text-[#00f0ff]" /> : <ChevronLeft className="w-4 h-4" />}
@@ -101,20 +152,20 @@ export default function App() {
                     ? 'bg-[#00f0ff]/15 text-[#00f0ff] border border-[#00f0ff]/40 shadow-[0_0_20px_rgba(0,240,255,0.15)]'
                     : 'text-slate-400 hover:text-white hover:bg-[#1e2638]/50 border border-transparent'
                 }`}
-                title={isCollapsed ? item.label : undefined}
+                title={collapsed ? item.label : undefined}
               >
                 <Icon
                   className={`w-5 h-5 flex-shrink-0 transition-transform group-hover:scale-110 ${
                     isActive ? 'text-[#00f0ff]' : 'text-slate-400 group-hover:text-slate-200'
                   }`}
                 />
-                {!isCollapsed && (
+                {!collapsed && (
                   <span className="truncate flex-1 font-medium">{item.label}</span>
                 )}
                 {item.badge !== undefined && (
                   <span
                     className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${item.badgeColor} ${
-                      isCollapsed ? 'absolute top-1 right-1' : ''
+                      collapsed ? 'absolute top-1 right-1' : ''
                     }`}
                   >
                     {item.badge}
@@ -127,15 +178,15 @@ export default function App() {
 
         {/* Bottom Sensor Health Status Card */}
         <div className="p-3 border-t border-[#1e2638] font-mono text-xs text-slate-400">
-          {!isCollapsed ? (
+          {!collapsed ? (
             <div className="p-2.5 rounded-xl bg-[#06080d]/80 border border-[#1e2638] space-y-1.5">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="flex items-center gap-1.5 text-slate-300">
                   <Server className="w-3.5 h-3.5 text-[#00ff9d]" />
                   <span>AWS EC2</span>
                 </span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#00ff9d]/10 text-[#00ff9d] border border-[#00ff9d]/30">
-                  ONLINE
+                <span className={`text-[10px] px-1.5 py-0.5 rounded border ${statusClass}`}>
+                  {statusLabel}
                 </span>
               </div>
               <div className="text-[10px] text-slate-500 truncate">
@@ -143,10 +194,10 @@ export default function App() {
               </div>
             </div>
           ) : (
-            <div className="flex justify-center" title="Sensor Active: AWS EC2 Mumbai">
+            <div className="flex justify-center" title={`Sensor ${statusLabel.toLowerCase()}: AWS EC2 Mumbai`}>
               <span className="relative flex h-3 w-3">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00ff9d] opacity-75" />
-                <span className="relative inline-flex rounded-full h-3 w-3 bg-[#00ff9d]" />
+                {isOnline && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00ff9d] opacity-75" />}
+                <span className={`relative inline-flex rounded-full h-3 w-3 ${dotClass}`} />
               </span>
             </div>
           )}
@@ -154,7 +205,14 @@ export default function App() {
       </aside>
 
       {/* Main Full-Screen Content View */}
-      <main className="relative flex-1 h-full overflow-y-auto overflow-x-hidden p-4 sm:p-6">
+      <main className="relative flex-1 h-full overflow-y-auto overflow-x-hidden px-4 pb-4 pt-16 sm:px-6 sm:pb-6 md:pt-6">
+        <Suspense
+          fallback={
+            <div className="flex h-full items-center justify-center font-mono text-xs text-slate-500">
+              <span className="animate-pulse">Loading module...</span>
+            </div>
+          }
+        >
         <Routes>
           <Route path="/" element={<Globe />} />
           <Route path="/breaches" element={<Breaches />} />
@@ -165,6 +223,7 @@ export default function App() {
           <Route path="/intel" element={<Intel />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </main>
     </div>
   );
