@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Globe, { GlobeMethods } from 'react-globe.gl';
+import { MeshPhongMaterial } from 'three';
 
 export interface ThreatMarker {
   lat: number;
@@ -29,9 +30,33 @@ interface CyberGlobeProps {
   selectedIP?: string | null;
   selectedIPCoords?: { lat: number; lng: number; city?: string; country?: string; ip?: string } | null;
   onSelectMarker?: (marker: ThreatMarker) => void;
+  /** Attack counts keyed by ISO alpha-2 country code; lights countries up. */
+  countryCounts?: Record<string, number>;
 }
 
 const DEFAULT_TARGET: [number, number] = [19.0760, 72.8777]; // Mumbai, India
+
+// Palette (keep in sync with tailwind.config.js)
+const HOT = '#ff5d3d';
+const SIGNAL = '#39e879';
+const BRAND = '#b5ccfd';
+
+const escapeHtml = (v: unknown) =>
+  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
+
+type CountryFeature = { properties: { a2: string; name: string }; geometry: unknown };
+
+const hexToRgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mix = (a: string, b: string, t: number, alpha = 1) => {
+  const x = hexToRgb(a);
+  const y = hexToRgb(b);
+  const c = x.map((v, i) => Math.round(v + (y[i] - v) * t));
+  return `rgba(${c[0]},${c[1]},${c[2]},${alpha})`;
+};
+
+const LAND = '#1a2440'; // quiet countries
+const LAND_HOT_FROM = '#33304f'; // first heat step
+const LAND_HOT_TO = '#e4532f'; // hottest country (a touch deeper than HOT)
 
 export const CyberGlobe: React.FC<CyberGlobeProps> = ({
   markers,
@@ -40,11 +65,40 @@ export const CyberGlobe: React.FC<CyberGlobeProps> = ({
   selectedIP = null,
   selectedIPCoords = null,
   onSelectMarker,
+  countryCounts = {},
 }) => {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const containerRef = useRef<HTMLDivElement>(null);
   const hasInitializedCameraRef = useRef(false);
+  const resumeTimer = useRef<number | undefined>(undefined);
   const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
+  const [countries, setCountries] = useState<CountryFeature[]>([]);
+  const [hovered, setHovered] = useState<CountryFeature | null>(null);
+  const [ready, setReady] = useState(false);
+  // Deep, slightly glossy ocean; land is drawn as real country shapes on top.
+  const material = useMemo(
+    () => new MeshPhongMaterial({ color: 0x0a1226, emissive: 0x050913, shininess: 14, specular: 0x1d3a7a }),
+    [],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/countries.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((geo) => {
+        if (!cancelled && geo?.features) setCountries(geo.features as CountryFeature[]);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const maxCountry = useMemo(() => Math.max(1, ...Object.values(countryCounts)), [countryCounts]);
+  const heat = (f: CountryFeature) => {
+    const n = countryCounts[f.properties.a2] || 0;
+    return n > 0 ? Math.max(0.08, n / maxCountry) : 0;
+  };
 
   // Dynamically track container dimensions
   useEffect(() => {
@@ -59,86 +113,70 @@ export const CyberGlobe: React.FC<CyberGlobeProps> = ({
     };
 
     updateDimensions();
-    window.addEventListener('resize', updateDimensions);
     const resizeObserver = new ResizeObserver(updateDimensions);
-    if (containerRef.current) {
-      resizeObserver.observe(containerRef.current);
-    }
-
-    return () => {
-      window.removeEventListener('resize', updateDimensions);
-      resizeObserver.disconnect();
-    };
+    if (containerRef.current) resizeObserver.observe(containerRef.current);
+    return () => resizeObserver.disconnect();
   }, []);
 
-  // Configure initial globe camera point toward Asia/India ONCE on mount
-  useEffect(() => {
-    if (globeRef.current && !hasInitializedCameraRef.current) {
-      hasInitializedCameraRef.current = true;
-      globeRef.current.pointOfView({ lat: targetCoords[0] + 5, lng: targetCoords[1], altitude: 2.2 }, 1200);
+  const onGlobeReady = () => {
+    globeRef.current?.renderer().setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    setReady(true);
+  };
 
-      const controls = globeRef.current.controls();
-      if (controls) {
+  // Configure initial camera ONCE; slow auto-rotation that yields to the user.
+  useEffect(() => {
+    if (!globeRef.current || hasInitializedCameraRef.current) return;
+    hasInitializedCameraRef.current = true;
+    globeRef.current.pointOfView({ lat: targetCoords[0] + 8, lng: targetCoords[1] - 8, altitude: 2.05 }, 1400);
+
+    const controls = globeRef.current.controls() as any;
+    if (controls) {
+      controls.autoRotate = true;
+      controls.autoRotateSpeed = 0.45;
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.minDistance = 140;
+      controls.maxDistance = 650;
+      controls.addEventListener('start', () => {
         controls.autoRotate = false;
-        controls.autoRotateSpeed = 0;
-        controls.enableDamping = true;
-        controls.dampingFactor = 0.05;
-        controls.minDistance = 140;
-        controls.maxDistance = 650;
-      }
+        window.clearTimeout(resumeTimer.current);
+      });
+      controls.addEventListener('end', () => {
+        window.clearTimeout(resumeTimer.current);
+        resumeTimer.current = window.setTimeout(() => {
+          controls.autoRotate = true;
+        }, 6000);
+      });
     }
-  }, [targetCoords]);
+    return () => window.clearTimeout(resumeTimer.current);
+  }, [targetCoords, ready]);
 
-  // Smoothly pan camera to selected IP location when chosen
+  // Stop spinning while tracking one attacker; fly the camera to it.
   useEffect(() => {
+    const controls = globeRef.current?.controls() as any;
     if (selectedIPCoords && globeRef.current && (selectedIPCoords.lat !== 0 || selectedIPCoords.lng !== 0)) {
-      globeRef.current.pointOfView(
-        { lat: selectedIPCoords.lat, lng: selectedIPCoords.lng, altitude: 1.85 },
-        1200
-      );
+      if (controls) controls.autoRotate = false;
+      globeRef.current.pointOfView({ lat: selectedIPCoords.lat, lng: selectedIPCoords.lng, altitude: 1.7 }, 1200);
+    } else if (controls && hasInitializedCameraRef.current) {
+      controls.autoRotate = true;
     }
   }, [selectedIPCoords]);
 
-  // Target Sensor Pulsing Rings
-  const ringsData = useMemo(() => [
-    {
-      lat: targetCoords[0],
-      lng: targetCoords[1],
-      maxR: 4.5,
-      propagationSpeed: 2.2,
-      repeatPeriod: 1000,
-      color: () => '#00ff9d',
-    },
-  ], [targetCoords]);
-
-  // Only include markers from countries/coordinates where attacks have actually been received
-  // Only include Top 15 most aggressive threat origin clusters to eliminate visual clutter
+  // Top origin clusters only, to keep the globe legible.
   const activeAttackMarkers = useMemo(() => {
     const valid = markers.filter(
-      (m) =>
-        (m.lat !== 0 || m.lng !== 0) &&
-        m.count > 0 &&
-        m.country &&
-        m.country !== 'Unknown' &&
-        m.country !== 'XX'
+      (m) => (m.lat !== 0 || m.lng !== 0) && m.count > 0 && m.country && m.country !== 'Unknown' && m.country !== 'XX',
     );
-
     return valid.sort((a, b) => (b.count || 0) - (a.count || 0)).slice(0, 15);
   }, [markers]);
 
-  // Maximum hit count for 3D pillar height scaling
-  const maxHits = useMemo(() => {
-    if (!activeAttackMarkers || activeAttackMarkers.length === 0) return 1;
-    return Math.max(1, ...activeAttackMarkers.map((m) => m.count || 1));
-  }, [activeAttackMarkers]);
+  const maxHits = useMemo(() => Math.max(1, ...activeAttackMarkers.map((m) => m.count || 1)), [activeAttackMarkers]);
 
-  // 3D Vertical Pillars: if selectedIP is active, only show that IP's pillar + sensor node
+  // Pillars: attackers in hot pink, the sensor in acid lime.
   const pointsData = useMemo(() => {
-    let sourceMarkers = activeAttackMarkers;
-
+    let source = activeAttackMarkers;
     if (selectedIPCoords && (selectedIPCoords.lat !== 0 || selectedIPCoords.lng !== 0)) {
-      // Show only the selected IP's pillar
-      sourceMarkers = [
+      source = [
         {
           lat: selectedIPCoords.lat,
           lng: selectedIPCoords.lng,
@@ -150,40 +188,33 @@ export const CyberGlobe: React.FC<CyberGlobeProps> = ({
         },
       ];
     }
-
-    const pts = sourceMarkers.map((m) => {
-      const densityRatio = (m.count || 1) / maxHits;
-      const altitude = Math.min(0.75, Math.max(0.15, densityRatio * 0.65));
-      const radius = Math.min(0.5, Math.max(0.25, 0.25 + densityRatio * 0.3));
-
+    const pts = source.map((m) => {
+      const ratio = (m.count || 1) / maxHits;
       return {
         ...m,
-        altitude: selectedIP ? 0.45 : altitude,
-        radius: selectedIP ? 0.45 : radius,
-        color: selectedIP ? '#00f0ff' : '#ff3366',
+        altitude: selectedIP ? 0.4 : Math.min(0.5, Math.max(0.08, ratio * 0.45)),
+        radius: selectedIP ? 0.5 : Math.min(0.5, Math.max(0.24, 0.24 + ratio * 0.3)),
+        color: selectedIP ? BRAND : HOT,
         city: m.city || 'Unknown',
         country: m.country || 'Unknown',
       };
     });
-
-    // Add Honeypot Receiver Node in Mumbai
     pts.push({
       lat: targetCoords[0],
       lng: targetCoords[1],
-      altitude: 0.15,
-      radius: 0.45,
+      altitude: 0.2,
+      radius: 0.5,
       count: 99999,
       size: 0.5,
       city: 'Mumbai (Sensor)',
       country: 'India',
-      color: '#00ff9d',
+      color: SIGNAL,
       ip: 'Sensor-Node-01',
     });
-
     return pts;
   }, [activeAttackMarkers, targetCoords, maxHits, selectedIP, selectedIPCoords]);
 
-  // Attack trajectory arcs: if selectedIP is active, ONLY show trajectory from that selected IP!
+  // Trajectories: attacker (hot) → sensor (lime).
   const arcsData = useMemo(() => {
     if (selectedIPCoords && (selectedIPCoords.lat !== 0 || selectedIPCoords.lng !== 0)) {
       return [
@@ -192,75 +223,115 @@ export const CyberGlobe: React.FC<CyberGlobeProps> = ({
           startLng: selectedIPCoords.lng,
           endLat: targetCoords[0],
           endLng: targetCoords[1],
-          color: ['#00f0ff', '#00ff9d'],
+          color: [BRAND, SIGNAL],
           city: selectedIPCoords.city,
           country: selectedIPCoords.country,
           ip: selectedIPCoords.ip,
         },
       ];
     }
-
     if (liveArcs && liveArcs.length > 0) {
-      return liveArcs;
+      return liveArcs.map((a) => ({ ...a, color: [HOT, SIGNAL] }));
     }
-
     return activeAttackMarkers.slice(0, 20).map((m) => ({
       startLat: m.lat,
       startLng: m.lng,
       endLat: targetCoords[0],
       endLng: targetCoords[1],
-      color: ['#ff3366', '#00ff9d'],
+      color: [HOT, SIGNAL],
       city: m.city,
       country: m.country,
     }));
   }, [liveArcs, activeAttackMarkers, targetCoords, selectedIPCoords]);
 
+  // Ripples: a steady lime pulse at the sensor, plus a pink ripple where each fresh attack began.
+  const ringsData = useMemo(() => {
+    const sensor = { lat: targetCoords[0], lng: targetCoords[1], maxR: 5.5, speed: 2.4, period: 1100, rgb: '180,247,42' };
+    if (selectedIPCoords) return [sensor, { lat: selectedIPCoords.lat, lng: selectedIPCoords.lng, maxR: 4, speed: 2, period: 1200, rgb: '196,181,253' }];
+    const origins = (liveArcs || []).slice(0, 5).map((a) => ({ lat: a.startLat, lng: a.startLng, maxR: 4, speed: 2.2, period: 1800, rgb: '255,61,139' }));
+    return [sensor, ...origins];
+  }, [targetCoords, liveArcs, selectedIPCoords]);
+
+  const labelsData = useMemo(
+    () => [{ lat: targetCoords[0], lng: targetCoords[1], text: 'SENSOR' }],
+    [targetCoords],
+  );
+
   return (
-    <div ref={containerRef} className="relative w-full h-full min-h-[500px] overflow-hidden select-none bg-[#06080d]">
+    <div ref={containerRef} className="relative h-full min-h-[320px] w-full select-none overflow-hidden">
       <Globe
         ref={globeRef}
         width={dimensions.width}
         height={dimensions.height}
-        backgroundColor="#06080d"
-        globeImageUrl="https://unpkg.com/three-globe/example/img/earth-night.jpg"
-        backgroundImageUrl="https://unpkg.com/three-globe/example/img/night-sky.png"
+        backgroundColor="rgba(0,0,0,0)"
+        rendererConfig={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
+        globeMaterial={material}
+        onGlobeReady={onGlobeReady}
         showAtmosphere={true}
-        atmosphereColor={selectedIP ? '#00f0ff' : '#00f0ff'}
-        atmosphereAltitude={0.18}
-        // Attack Trajectory Arcs
+        atmosphereColor="#6d9bff"
+        atmosphereAltitude={0.22}
+        // Countries, lit by how much they attack us
+        polygonsData={countries}
+        polygonGeoJsonGeometry={(d: any) => d.geometry}
+        polygonCapColor={(d: any) => {
+          const h = heat(d);
+          if (d === hovered) return h > 0 ? mix(LAND_HOT_FROM, HOT, Math.min(1, h + 0.3)) : '#2a3a62';
+          return h > 0 ? mix(LAND_HOT_FROM, LAND_HOT_TO, Math.pow(h, 1.4), 0.6 + 0.3 * h) : LAND;
+        }}
+        polygonSideColor={(d: any) => (heat(d) > 0 ? 'rgba(228,83,47,0.18)' : 'rgba(26,36,64,0.6)')}
+        polygonStrokeColor={() => 'rgba(139,174,250,0.28)'}
+        polygonAltitude={(d: any) => (d === hovered ? 0.025 : 0.006) + heat(d) * 0.022}
+        polygonsTransitionDuration={400}
+        onPolygonHover={(d: any) => setHovered(d || null)}
+        polygonLabel={(d: any) => {
+          const n = countryCounts[d.properties.a2] || 0;
+          return `<div style="background: rgba(8,11,20,0.92); border: 1px solid ${n ? HOT : '#5c8df6'}55; border-radius: 12px; padding: 8px 12px; font-family: 'Inter Variable', system-ui, sans-serif; font-size: 11px; color: #fff; backdrop-filter: blur(10px);">
+            <div style="font-family: 'Space Grotesk Variable', system-ui, sans-serif; font-weight: 600; font-size: 13px;">${escapeHtml(d.properties.name)}</div>
+            <div style="color: ${n ? HOT : '#9aa3b5'}; margin-top: 2px;">${n ? `${n.toLocaleString()} attacks` : 'No attacks recorded'}</div>
+          </div>`;
+        }}
+        // Attack trajectories
         arcsData={arcsData}
-        arcColor={(d: any) => d.color || ['#ff3366', '#00ff9d']}
-        arcAltitude={0.32}
-        arcStroke={selectedIP ? 1.2 : 0.6}
-        arcDashLength={0.45}
-        arcDashGap={0.15}
-        arcDashAnimateTime={1600}
+        arcColor={(d: any) => d.color || [HOT, SIGNAL]}
+        arcAltitudeAutoScale={0.42}
+        arcStroke={selectedIP ? 1.1 : 0.55}
+        arcDashLength={0.38}
+        arcDashGap={0.22}
+        arcDashAnimateTime={1900}
         arcDashInitialGap={(d: any) => (d.startLat ? Math.abs(d.startLat) % 1 : 0)}
-        // 3D Vertical Column / Pillar Graphs
+        // Pillars
         pointsData={pointsData}
         pointColor={(d: any) => d.color}
         pointAltitude={(d: any) => d.altitude}
-        pointRadius={(d: any) => d.radius}
-        pointResolution={24}
-        pointLabel={(d: any) => `
-          <div style="background: rgba(13, 17, 23, 0.95); border: 1px solid ${d.color === '#00ff9d' ? '#00ff9d' : d.color === '#00f0ff' ? '#00f0ff' : '#ff3366'}; border-radius: 10px; padding: 8px 12px; font-family: monospace; font-size: 11px; color: #fff; box-shadow: 0 0 25px ${d.color === '#00ff9d' ? 'rgba(0,255,157,0.35)' : 'rgba(255,51,102,0.45)'}; backdrop-filter: blur(8px);">
-            <div style="color: #00f0ff; font-weight: bold; font-size: 12px; margin-bottom: 2px;">
-              📍 ${d.city}, ${d.country}
+        pointRadius={(d: any) => d.radius * 0.7}
+        pointResolution={20}
+        pointLabel={(d: any) => {
+          const sensor = d.color === SIGNAL;
+          const accent = sensor ? SIGNAL : d.color === BRAND ? BRAND : HOT;
+          return `
+          <div style="background: rgba(16, 16, 16,0.92); border: 1px solid ${accent}66; border-radius: 12px; padding: 9px 12px; font-family: 'Inter Variable', system-ui, sans-serif; font-size: 11px; color: #fff; box-shadow: 0 10px 40px -8px ${accent}66; backdrop-filter: blur(10px);">
+            <div style="font-family: 'Space Grotesk Variable', system-ui, sans-serif; font-weight: 600; font-size: 13px; margin-bottom: 3px;">
+              ${escapeHtml(d.city)}, ${escapeHtml(d.country)}
             </div>
-            ${d.ip ? `<div style="color: #fff; font-size: 11px; margin-bottom: 2px;">IP: <strong style="color: #00f0ff;">${d.ip}</strong></div>` : ''}
-            ${d.color === '#00ff9d' ? '<div style="color: #00ff9d; font-weight: bold;">🛡️ Decoy Sensor Receiver Node</div>' : `<div style="color: #ff3366; font-weight: bold;">⚡ ${d.count.toLocaleString()} Ingress Attacks</div>`}
-            <div style="color: #8b949e; font-size: 10px; margin-top: 2px;">
-              Coords: [${d.lat.toFixed(2)}°, ${d.lng.toFixed(2)}°]
-            </div>
-          </div>
-        `}
+            ${d.ip && !sensor ? `<div style="font-family: monospace; color: #c9c9c9; margin-bottom: 3px;">${escapeHtml(d.ip)}</div>` : ''}
+            ${sensor ? `<div style="color: ${SIGNAL}; font-weight: 600;">Our decoy server lives here</div>` : `<div style="color: ${accent}; font-weight: 600;">${Number(d.count).toLocaleString()} attacks from here</div>`}
+          </div>`;
+        }}
         onPointClick={(pt: any) => onSelectMarker && onSelectMarker(pt)}
-        // Pulsing Rings at Target Sensor
+        // Ripples
         ringsData={ringsData}
-        ringColor={(d: any) => d.color}
+        ringColor={(d: any) => (t: number) => `rgba(${d.rgb},${Math.max(0, 1 - t)})`}
         ringMaxRadius={(d: any) => d.maxR}
-        ringPropagationSpeed={(d: any) => d.propagationSpeed}
-        ringRepeatPeriod={(d: any) => d.repeatPeriod}
+        ringPropagationSpeed={(d: any) => d.speed}
+        ringRepeatPeriod={(d: any) => d.period}
+        // Sensor label
+        labelsData={labelsData}
+        labelText={(d: any) => d.text}
+        labelSize={0.9}
+        labelDotRadius={0}
+        labelColor={() => SIGNAL}
+        labelAltitude={0.23}
+        labelResolution={2}
       />
     </div>
   );

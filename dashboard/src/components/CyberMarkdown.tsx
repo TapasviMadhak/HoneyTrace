@@ -33,7 +33,7 @@ export const CyberMarkdown: React.FC<CyberMarkdownProps> = ({ content, className
               href={href}
               target="_blank"
               rel="noopener noreferrer nofollow"
-              className="text-cyan-300 underline underline-offset-2 hover:text-white"
+              className="text-brand-300 underline underline-offset-2 hover:text-white"
             >
               {children}
             </a>
@@ -49,7 +49,7 @@ export const CyberMarkdown: React.FC<CyberMarkdownProps> = ({ content, className
             </h2>
           ),
           h3: ({ children }) => (
-            <h3 className="text-sm sm:text-base font-semibold text-cyan-200 mt-4 mb-1.5">
+            <h3 className="text-sm sm:text-base font-semibold text-brand-200 mt-4 mb-1.5">
               {children}
             </h3>
           ),
@@ -69,7 +69,7 @@ export const CyberMarkdown: React.FC<CyberMarkdownProps> = ({ content, className
             </strong>
           ),
           em: ({ children }) => (
-            <em className="text-cyan-200 not-italic font-medium">
+            <em className="text-brand-200 not-italic font-medium">
               {children}
             </em>
           ),
@@ -121,12 +121,12 @@ export const CyberMarkdown: React.FC<CyberMarkdownProps> = ({ content, className
             </td>
           ),
           blockquote: ({ children }) => (
-            <blockquote className="my-3 border-l-2 border-cyan-400/60 bg-cyan-400/5 px-3 py-2 rounded-r-lg text-sm text-slate-300">
+            <blockquote className="my-3 border-l-2 border-brand-400/60 bg-brand-400/5 px-3 py-2 rounded-r-lg text-sm text-slate-300">
               {children}
             </blockquote>
           ),
           hr: () => (
-            <hr className="my-5 border-t border-[#1c2330]" />
+            <hr className="my-5 border-t border-[#292929]" />
           ),
           // Code blocks render their own <pre>; avoid nesting one inside another.
           pre: ({ children }) => <>{children}</>,
@@ -139,7 +139,7 @@ export const CyberMarkdown: React.FC<CyberMarkdownProps> = ({ content, className
             if (inline) {
               return (
                 <code
-                  className="px-1.5 py-0.5 rounded bg-[#0f131b] border border-[#1c2330] text-amber-200 text-[0.85em] font-mono"
+                  className="px-1.5 py-0.5 rounded bg-[#161616] border border-[#292929] text-amber-200 text-[0.85em] font-mono"
                   {...props}
                 >
                   {children}
@@ -148,25 +148,25 @@ export const CyberMarkdown: React.FC<CyberMarkdownProps> = ({ content, className
             }
 
             return (
-              <div className="relative group my-3 rounded-xl overflow-hidden border border-[#1c2330] bg-black">
-                <div className="flex items-center justify-between px-3.5 py-1.5 bg-[#0f131b] border-b border-[#1c2330] text-[10px] text-slate-400">
+              <div className="relative group my-3 rounded-xl overflow-hidden border border-[#292929] bg-black">
+                <div className="flex items-center justify-between px-3.5 py-1.5 bg-[#161616] border-b border-[#292929] text-[10px] text-slate-400">
                   <span className="font-medium text-slate-400">
                     {className ? className.replace('language-', '') : 'Code / Payload'}
                   </span>
                   <button
                     onClick={() => handleCopy(codeString, codeId)}
-                    className="flex items-center gap-1 px-2 py-0.5 rounded hover:bg-[#1c2330] text-slate-400 hover:text-white transition-all"
+                    className="flex items-center gap-1 px-2 py-0.5 rounded hover:bg-[#292929] text-slate-400 hover:text-white transition-all"
                     title="Copy code"
                   >
                     {copiedCodeId === codeId ? (
-                      <Check className="w-3 h-3 text-emerald-300" />
+                      <Check className="w-3 h-3 text-signal-300" />
                     ) : (
                       <Copy className="w-3 h-3" />
                     )}
                     <span>{copiedCodeId === codeId ? 'Copied' : 'Copy'}</span>
                   </button>
                 </div>
-                <pre className="p-3.5 overflow-x-auto text-xs font-mono leading-relaxed text-emerald-300">
+                <pre className="p-3.5 overflow-x-auto text-xs font-mono leading-relaxed text-signal-300">
                   <code>{children}</code>
                 </pre>
               </div>

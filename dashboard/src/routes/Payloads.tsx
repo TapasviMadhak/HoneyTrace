@@ -170,7 +170,7 @@ export default function Payloads() {
                   className="flex w-full flex-col gap-2 px-4 py-3.5 text-left transition-colors hover:bg-ink-800/50 sm:flex-row sm:items-center sm:gap-4"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <span className="rounded-lg bg-violet-400/10 p-2 text-violet-300">
+                    <span className="rounded-lg bg-fuchsia-400/10 p-2 text-fuchsia-300">
                       <FileCode className="h-4 w-4" />
                     </span>
                     <div className="min-w-0">
@@ -184,7 +184,7 @@ export default function Payloads() {
                   <div className="flex shrink-0 items-center gap-4 pl-11 text-xs text-slate-500 sm:pl-0">
                     <span className="font-mono text-slate-400">{p.source_ip}</span>
                     <span title={fmtDateTime(p.timestamp)}>{fmtAgo(p.timestamp)}</span>
-                    <span className="font-medium text-cyan-300">Details</span>
+                    <span className="font-medium text-brand-300">Details</span>
                   </div>
                 </button>
               </li>
@@ -266,7 +266,7 @@ function InspectSheet({ item, onClose }: { item: PayloadItem; onClose: () => voi
       <div className="relative flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-2xl border border-ink-600 bg-ink-900 shadow-2xl sm:rounded-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-ink-700 px-5 py-4">
           <div className="min-w-0">
-            <p className="text-xs font-medium uppercase tracking-wider text-violet-300">Malware sample</p>
+            <p className="text-xs font-medium uppercase tracking-wider text-fuchsia-300">Malware sample</p>
             <h2 className="mt-1 truncate font-mono text-lg font-semibold text-white">{fileName(item)}</h2>
             <p className="mt-0.5 text-xs text-slate-500">
               Dropped by <span className="font-mono text-slate-300">{item.source_ip}</span> · {fmtDateTime(item.timestamp)}
@@ -366,7 +366,7 @@ function InspectSheet({ item, onClose }: { item: PayloadItem; onClose: () => voi
                   <div key={ioc} className="flex items-center gap-2 rounded-lg border border-ink-700 bg-ink-950/50 px-3 py-2">
                     <code className="min-w-0 flex-1 break-all font-mono text-xs text-slate-200">{defang(ioc)}</code>
                     <button onClick={() => copy(ioc, ioc)} className="text-slate-500 hover:text-white" aria-label="Copy">
-                      {copied === ioc ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copied === ioc ? <Check className="h-3.5 w-3.5 text-signal-300" /> : <Copy className="h-3.5 w-3.5" />}
                     </button>
                   </div>
                 ))
@@ -387,7 +387,7 @@ function HashRow({ label, value, copied, onCopy }: { label: string; value: strin
         <code className="min-w-0 flex-1 break-all font-mono text-xs text-slate-200">{value || '—'}</code>
         {value && (
           <button onClick={onCopy} className="shrink-0 text-slate-500 hover:text-white" aria-label={`Copy ${label}`}>
-            {copied ? <Check className="h-4 w-4 text-emerald-300" /> : <Copy className="h-4 w-4" />}
+            {copied ? <Check className="h-4 w-4 text-signal-300" /> : <Copy className="h-4 w-4" />}
           </button>
         )}
       </dd>
@@ -397,7 +397,7 @@ function HashRow({ label, value, copied, onCopy }: { label: string; value: strin
 
 function Code({ text }: { text: string }) {
   return (
-    <pre className="max-h-[55dvh] overflow-auto rounded-xl border border-ink-700 bg-[#05070a] p-4 font-mono text-xs leading-relaxed text-emerald-300">
+    <pre className="max-h-[55dvh] overflow-auto rounded-xl border border-ink-700 bg-[#0a0a0a] p-4 font-mono text-xs leading-relaxed text-signal-300">
       {text}
     </pre>
   );

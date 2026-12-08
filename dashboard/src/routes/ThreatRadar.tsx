@@ -150,7 +150,7 @@ export default function ThreatRadar() {
             autoCorrect="off"
             spellCheck={false}
             placeholder="Enter an IP address, e.g. 185.220.101.4"
-            className="w-full rounded-xl border border-ink-600 bg-ink-850 py-3 pl-10 pr-3 font-mono text-[16px] text-slate-100 placeholder:font-sans placeholder:text-slate-500 focus:border-cyan-400/60 focus:outline-none sm:text-sm"
+            className="w-full rounded-xl border border-ink-600 bg-ink-850 py-3 pl-10 pr-3 font-mono text-[16px] text-slate-100 placeholder:font-sans placeholder:text-slate-500 focus:border-brand-400/60 focus:outline-none sm:text-sm"
           />
         </label>
         <Button type="submit" variant="primary" className="px-5">
@@ -184,7 +184,7 @@ export default function ThreatRadar() {
                 </div>
                 <div className="sm:text-right">
                   <div className="text-xs text-slate-500">Attempts on this honeypot</div>
-                  <div className="font-mono text-2xl font-semibold text-cyan-300">{local ? fmtNum(local.count) : localRecent ? 'Recent' : '0'}</div>
+                  <div className="font-mono text-2xl font-semibold text-brand-300">{local ? fmtNum(local.count) : localRecent ? 'Recent' : '0'}</div>
                 </div>
               </div>
             ) : (
@@ -251,7 +251,7 @@ export default function ThreatRadar() {
                     <button
                       onClick={() => lookup(row.ip)}
                       className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
-                        active ? 'bg-cyan-400/10 ring-1 ring-cyan-400/40' : 'hover:bg-ink-800'
+                        active ? 'bg-brand-400/10 ring-1 ring-brand-400/40' : 'hover:bg-ink-800'
                       }`}
                     >
                       <span aria-hidden="true">{flag(row.country_code)}</span>
@@ -277,7 +277,7 @@ export default function ThreatRadar() {
 function AbusePanel({ data, loading, ip }: { data?: AbuseData | null; loading: boolean; ip: string }) {
   const score = data?.score ?? 0;
   const tone = score >= 75 ? 'red' : score >= 25 ? 'amber' : 'green';
-  const bar = score >= 75 ? 'bg-rose-500' : score >= 25 ? 'bg-amber-400' : 'bg-emerald-400';
+  const bar = score >= 75 ? 'bg-hot-500' : score >= 25 ? 'bg-amber-400' : 'bg-signal-400';
   const verdict =
     score >= 75
       ? 'Widely reported as abusive'
@@ -290,7 +290,7 @@ function AbusePanel({ data, loading, ip }: { data?: AbuseData | null; loading: b
   return (
     <Panel
       title="Abuse reports"
-      icon={<ShieldAlert className="h-4 w-4 text-rose-400" />}
+      icon={<ShieldAlert className="h-4 w-4 text-hot-400" />}
       subtitle="From AbuseIPDB, where admins report bad IPs"
       action={
         <a
@@ -353,7 +353,7 @@ function GreyNoisePanel({ data, loading, ip }: { data?: GreyNoiseData | null; lo
   return (
     <Panel
       title="Internet-wide scanning"
-      icon={<Waves className="h-4 w-4 text-cyan-300" />}
+      icon={<Waves className="h-4 w-4 text-brand-300" />}
       subtitle="From GreyNoise, which watches scanners across the internet"
       action={
         <a
@@ -377,7 +377,7 @@ function GreyNoisePanel({ data, loading, ip }: { data?: GreyNoiseData | null; lo
       ) : (
         <div className="space-y-4">
           <div className="flex items-start gap-3">
-            <span className={`rounded-xl p-2.5 ${verdict.tone === 'red' ? 'bg-rose-500/10 text-rose-400' : verdict.tone === 'amber' ? 'bg-amber-400/10 text-amber-300' : verdict.tone === 'green' ? 'bg-emerald-400/10 text-emerald-300' : 'bg-cyan-400/10 text-cyan-300'}`}>
+            <span className={`rounded-xl p-2.5 ${verdict.tone === 'red' ? 'bg-hot-500/10 text-hot-400' : verdict.tone === 'amber' ? 'bg-amber-400/10 text-amber-300' : verdict.tone === 'green' ? 'bg-signal-400/10 text-signal-300' : 'bg-brand-400/10 text-brand-300'}`}>
               <Icon className="h-5 w-5" />
             </span>
             <div>
